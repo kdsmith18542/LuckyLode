@@ -218,6 +218,37 @@ fn base64(input: &[u8]) -> String {
     out
 }
 
+/// Resolve an RPC password without putting it on the command line
+/// (security audit L-10): explicit flag > file (first non-empty line) >
+/// the named environment variable. Returns `None` when none is
+/// configured; callers apply their own default.
+///
+/// # Errors
+/// A configured password file cannot be read or is empty.
+pub fn rpc_pass_from(
+    explicit: Option<String>,
+    file: Option<&std::path::Path>,
+    env: &str,
+) -> Result<Option<String>, String> {
+    if let Some(v) = explicit {
+        return Ok(Some(v));
+    }
+    if let Some(path) = file {
+        let raw = std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        let line = raw
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .ok_or_else(|| format!("{}: empty password file", path.display()))?;
+        return Ok(Some(line.to_string()));
+    }
+    match std::env::var(env) {
+        Ok(v) if !v.is_empty() => Ok(Some(v)),
+        _ => Ok(None),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +267,50 @@ mod tests {
             req
         });
         (addr, h)
+    }
+
+    #[test]
+    fn rpc_pass_sources_precedence() {
+        let dir = std::env::temp_dir().join(format!("lk-pass-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let f = dir.join("pass");
+        std::fs::write(&f, "\n  filesecret \n").expect("seed");
+        assert_eq!(
+            rpc_pass_from(Some("cli".into()), Some(&f), "LK_TEST_PASS_UNSET")
+                .expect("explicit")
+                .as_deref(),
+            Some("cli")
+        );
+        assert_eq!(
+            rpc_pass_from(None, Some(&f), "LK_TEST_PASS_UNSET")
+                .expect("file")
+                .as_deref(),
+            Some("filesecret")
+        );
+        std::env::set_var("LK_TEST_PASS_ENV", "envsecret");
+        assert_eq!(
+            rpc_pass_from(None, None, "LK_TEST_PASS_ENV")
+                .expect("env")
+                .as_deref(),
+            Some("envsecret")
+        );
+        std::env::remove_var("LK_TEST_PASS_ENV");
+        assert!(rpc_pass_from(None, None, "LK_TEST_PASS_ENV")
+            .expect("unset")
+            .is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rpc_pass_rejects_empty_file() {
+        let dir = std::env::temp_dir().join(format!("lk-passempty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let f = dir.join("pass");
+        std::fs::write(&f, "\n \n").expect("seed");
+        assert!(rpc_pass_from(None, Some(&f), "LK_TEST_PASS_UNSET").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

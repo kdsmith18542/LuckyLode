@@ -98,11 +98,13 @@ fn pull_range(
 
 const HELP: &str = "lm-sync — Lucky Lode fast sync\n\
          \n\
-         pull:   lm-sync pull --from RPC --from-user U --from-pass P \\\n\
-         \u{2009}                      --to RPC   --to-user U   --to-pass P\n\
+         pull:   lm-sync pull --from RPC --from-user U [--from-pass P | --from-pass-file PATH] \\\n\
+         \u{2009}                      --to RPC   --to-user U   [--to-pass P | --to-pass-file PATH]\n\
          watch:  lm-sync watch <same endpoints> [--source-p2p HOST:PORT]\n\
          \u{2009}                      [--stall-secs 180] [--interval 15]\n\
-         status: lm-sync status --node RPC --node-user U --node-pass P\n\
+         status: lm-sync status --node RPC --node-user U [--node-pass P | --node-pass-file PATH]\n\
+         \n\
+         Passwords may also come from LUCKY_SYNC_FROM_PASS / _TO_PASS / _NODE_PASS.\n\
          \n\
          notes: plain HTTP only — reach remote nodes through an SSH tunnel\n\
          (ssh -L 11927:127.0.0.1:9271 user@host). Unknown flags and\n\
@@ -118,6 +120,23 @@ fn arg(args: &[String], name: &str, default: &str) -> String {
         .find(|w| w[0] == name)
         .map(|w| w[1].clone())
         .unwrap_or_else(|| default.to_string())
+}
+
+/// Password without argv (audit L-10): flag > file > env.
+fn pass(args: &[String], flag: &str, file_flag: &str, env: &str) -> String {
+    let explicit = args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone());
+    let file = args
+        .windows(2)
+        .find(|w| w[0] == file_flag)
+        .map(|w| std::path::PathBuf::from(&w[1]));
+    match lm_stratum::rpc::rpc_pass_from(explicit, file.as_deref(), env) {
+        Ok(Some(p)) => p,
+        Ok(None) => String::new(),
+        Err(e) => {
+            eprintln!("error: {e}\n{HELP}");
+            std::process::exit(2);
+        }
+    }
 }
 
 /// Reject unknown `--flags` (typos used to vanish silently). Values ride
@@ -155,7 +174,12 @@ fn endpoints(args: &[String]) -> (Endpoint, Endpoint) {
         rpc: RpcClient::new(
             &arg(args, "--from", ""),
             &arg(args, "--from-user", ""),
-            &arg(args, "--from-pass", ""),
+            &pass(
+                args,
+                "--from-pass",
+                "--from-pass-file",
+                "LUCKY_SYNC_FROM_PASS",
+            ),
         ),
         label: "source".into(),
     };
@@ -163,7 +187,7 @@ fn endpoints(args: &[String]) -> (Endpoint, Endpoint) {
         rpc: RpcClient::new(
             &arg(args, "--to", ""),
             &arg(args, "--to-user", ""),
-            &arg(args, "--to-pass", ""),
+            &pass(args, "--to-pass", "--to-pass-file", "LUCKY_SYNC_TO_PASS"),
         ),
         label: "target".into(),
     };
@@ -180,9 +204,11 @@ fn cmd_pull(args: &[String]) -> Result<(), String> {
             "--from",
             "--from-user",
             "--from-pass",
+            "--from-pass-file",
             "--to",
             "--to-user",
             "--to-pass",
+            "--to-pass-file",
         ],
     );
     let (src, dst) = endpoints(args);
@@ -219,12 +245,20 @@ fn cmd_pull(args: &[String]) -> Result<(), String> {
 }
 
 fn cmd_status(args: &[String]) -> Result<(), String> {
-    check_flags(args, &["--node", "--node-user", "--node-pass"]);
+    check_flags(
+        args,
+        &["--node", "--node-user", "--node-pass", "--node-pass-file"],
+    );
     let ep = Endpoint {
         rpc: RpcClient::new(
             &arg(args, "--node", ""),
             &arg(args, "--node-user", ""),
-            &arg(args, "--node-pass", ""),
+            &pass(
+                args,
+                "--node-pass",
+                "--node-pass-file",
+                "LUCKY_SYNC_NODE_PASS",
+            ),
         ),
         label: "node".into(),
     };

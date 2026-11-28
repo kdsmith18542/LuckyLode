@@ -18,7 +18,7 @@ use index::Indexer;
 use lm_stratum::rpc::RpcClient;
 
 const USAGE: &str = "usage:
-  explorer --node-rpc HOST:PORT --rpc-user U --rpc-pass P --bind HOST:PORT --db PATH [--pool-api URL] [--resync] [--sync-interval SECS]
+  explorer --node-rpc HOST:PORT --rpc-user U [--rpc-pass P | --rpc-pass-file PATH | LUCKY_EXPLORER_RPC_PASS=...] --bind HOST:PORT --db PATH [--pool-api URL] [--resync] [--sync-interval SECS]
            [--price-url URL] [--price-source NAME]
 
   indexes the node's chain into SQLite (./explorer.db style path) and serves
@@ -55,7 +55,8 @@ fn main() -> std::process::ExitCode {
     }
     let mut node = String::new();
     let mut user = String::new();
-    let mut pass = String::new();
+    let mut pass_arg: Option<String> = None;
+    let mut pass_file: Option<String> = None;
     let mut bind = "127.0.0.1:8888".to_string();
     let mut db = String::new();
     let mut resync = false;
@@ -73,7 +74,11 @@ fn main() -> std::process::ExitCode {
                 user = arg_value(&args, &mut i, "rpc-user").unwrap_or_else(|e| fatal(e))
             }
             "--rpc-pass" => {
-                pass = arg_value(&args, &mut i, "rpc-pass").unwrap_or_else(|e| fatal(e))
+                pass_arg = Some(arg_value(&args, &mut i, "rpc-pass").unwrap_or_else(|e| fatal(e)))
+            }
+            "--rpc-pass-file" => {
+                pass_file =
+                    Some(arg_value(&args, &mut i, "rpc-pass-file").unwrap_or_else(|e| fatal(e)))
             }
             "--bind" => bind = arg_value(&args, &mut i, "bind").unwrap_or_else(|e| fatal(e)),
             "--db" => db = arg_value(&args, &mut i, "db").unwrap_or_else(|e| fatal(e)),
@@ -108,6 +113,15 @@ fn main() -> std::process::ExitCode {
     if resync {
         let _ = std::fs::remove_file(&db);
     }
+    let pass = match lm_stratum::rpc::rpc_pass_from(
+        pass_arg,
+        pass_file.as_deref().map(std::path::Path::new),
+        "LUCKY_EXPLORER_RPC_PASS",
+    ) {
+        Ok(Some(p)) => p,
+        Ok(None) => String::new(),
+        Err(e) => fatal(e),
+    };
     let rpc = RpcClient::new(&node, &user, &pass);
     // Label coins from the node's own chain (mainnet must not say tLKYL).
     let ticker = rpc

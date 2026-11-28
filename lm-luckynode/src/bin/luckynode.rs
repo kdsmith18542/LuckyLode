@@ -36,7 +36,7 @@ fn flush_out() {
 
 fn usage() -> ! {
     eprintln!(
-        "usage:\n  luckynode --node-rpc HOST:PORT --rpc-user U --rpc-pass P --name ln-foo --payout-address ADDR [--epoch N] [--state-file PATH] [--heartbeat-interval SECS] [--register-only] [--once]"
+        "usage:\n  luckynode --node-rpc HOST:PORT --rpc-user U [--rpc-pass P | --rpc-pass-file PATH | LUCKYNODE_RPC_PASS=...] --name ln-foo --payout-address ADDR [--epoch N] [--state-file PATH] [--heartbeat-interval SECS] [--register-only] [--once]"
     );
     flush_out();
     std::process::exit(2);
@@ -128,6 +128,32 @@ fn show(st: &lm_luckynode::identity::IdentityState) -> String {
     )
 }
 
+/// Password without argv (audit L-10): flag > file > env. Kept local so
+/// the daemon stays free of the TLS stack lm-stratum carries.
+fn pass_from(
+    explicit: Option<String>,
+    file: Option<&std::path::Path>,
+    env: &str,
+) -> Result<Option<String>, String> {
+    if let Some(v) = explicit {
+        return Ok(Some(v));
+    }
+    if let Some(path) = file {
+        let raw = std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        let line = raw
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .ok_or_else(|| format!("{}: empty password file", path.display()))?;
+        return Ok(Some(line.to_string()));
+    }
+    match std::env::var(env) {
+        Ok(v) if !v.is_empty() => Ok(Some(v)),
+        _ => Ok(None),
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
@@ -142,7 +168,8 @@ fn main() {
     }
     let mut node = String::new();
     let mut user = String::new();
-    let mut pass = String::new();
+    let mut pass_arg: Option<String> = None;
+    let mut pass_file: Option<String> = None;
     let mut name = String::new();
     let mut payout = String::new();
     let mut epoch: Option<u64> = None;
@@ -164,7 +191,11 @@ fn main() {
             }
             "--rpc-pass" => {
                 i += 1;
-                pass = args.get(i).unwrap_or_else(|| usage()).clone();
+                pass_arg = Some(args.get(i).unwrap_or_else(|| usage()).clone());
+            }
+            "--rpc-pass-file" => {
+                i += 1;
+                pass_file = Some(args.get(i).unwrap_or_else(|| usage()).clone());
             }
             "--name" => {
                 i += 1;
@@ -205,6 +236,19 @@ fn main() {
     if node.is_empty() || user.is_empty() || name.is_empty() || payout.is_empty() {
         usage();
     }
+    let pass = match pass_from(
+        pass_arg,
+        pass_file.as_deref().map(std::path::Path::new),
+        "LUCKYNODE_RPC_PASS",
+    ) {
+        Ok(Some(p)) => p,
+        Ok(None) => String::new(),
+        Err(e) => {
+            eprintln!("luckynode: {e}");
+            flush_out();
+            std::process::exit(2);
+        }
+    };
     if !identity::is_ln_name(&name) {
         eprintln!("luckynode: --name must live in the ln- namespace (got {name:?})");
         flush_out();

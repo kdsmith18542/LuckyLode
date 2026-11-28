@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "usage:
-  faucet --node-rpc HOST:PORT --bind HOST:PORT [--rpc-user U] [--rpc-pass P]
+  faucet --node-rpc HOST:PORT --bind HOST:PORT [--rpc-user U] [--rpc-pass P | --rpc-pass-file PATH | LUCKY_FAUCET_RPC_PASS=...]
          [--amount COINS] [--per-address-secs N] [--daily-cap COINS]
          [--min-balance COINS] [--state-file PATH] [--allow-mainnet]
 
@@ -683,7 +683,8 @@ fn main() -> ExitCode {
     }
     let mut node_rpc: Option<String> = None;
     let mut rpc_user = "u".to_string();
-    let mut rpc_pass = "p".to_string();
+    let mut rpc_pass_arg: Option<String> = None;
+    let mut rpc_pass_file: Option<PathBuf> = None;
     let mut bind: Option<String> = None;
     let mut amount_sats = SATS_PER_COIN; // default 1.0
     let mut period = 86_400u64;
@@ -712,10 +713,16 @@ fn main() -> ExitCode {
                 })
             }
             "--rpc-pass" => {
-                rpc_pass = next("rpc-pass").unwrap_or_else(|e| {
+                rpc_pass_arg = Some(next("rpc-pass").unwrap_or_else(|e| {
                     eprintln!("error: {e}");
                     std::process::exit(2);
-                })
+                }))
+            }
+            "--rpc-pass-file" => {
+                rpc_pass_file = Some(PathBuf::from(next("rpc-pass-file").unwrap_or_else(|e| {
+                    eprintln!("error: {e}");
+                    std::process::exit(2);
+                })))
             }
             "--bind" => {
                 bind = Some(next("bind").unwrap_or_else(|e| {
@@ -797,6 +804,18 @@ fn main() -> ExitCode {
     let (Some(node_rpc), Some(bind)) = (node_rpc, bind) else {
         eprintln!("error: --node-rpc and --bind are required\n{USAGE}");
         return ExitCode::from(2);
+    };
+    let rpc_pass = match lm_stratum::rpc::rpc_pass_from(
+        rpc_pass_arg,
+        rpc_pass_file.as_deref(),
+        "LUCKY_FAUCET_RPC_PASS",
+    ) {
+        Ok(Some(p)) => p,
+        Ok(None) => "p".to_string(),
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
     };
     let limits = match state_file.as_deref().map(Limits::load) {
         Some(Ok(l)) => l,

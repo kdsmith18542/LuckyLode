@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "usage:
-  lm-monitor --node-rpc HOST:PORT [--rpc-user U] [--rpc-pass P]
+  lm-monitor --node-rpc HOST:PORT [--rpc-user U] [--rpc-pass P | --rpc-pass-file PATH | LUCKY_MONITOR_RPC_PASS=...]
              [--interval SECS] [--stall-secs N] [--once]
              [--disk-path PATH] [--disk-min-free-pct N] [--mem-min-free-pct N]
              [--state-file PATH] [--http HOST:PORT]
@@ -169,7 +169,8 @@ fn main() -> ExitCode {
     }
     let mut node_rpc: Option<String> = None;
     let mut rpc_user = "u".to_string();
-    let mut rpc_pass = "p".to_string();
+    let mut rpc_pass_arg: Option<String> = None;
+    let mut rpc_pass_file: Option<PathBuf> = None;
     let mut interval = 60u64;
     let mut stall_secs = 600u64;
     let mut once = false;
@@ -199,10 +200,16 @@ fn main() -> ExitCode {
                 })
             }
             "--rpc-pass" => {
-                rpc_pass = next("rpc-pass").unwrap_or_else(|e| {
+                rpc_pass_arg = Some(next("rpc-pass").unwrap_or_else(|e| {
                     eprintln!("error: {e}");
                     std::process::exit(2);
-                })
+                }))
+            }
+            "--rpc-pass-file" => {
+                rpc_pass_file = Some(PathBuf::from(next("rpc-pass-file").unwrap_or_else(|e| {
+                    eprintln!("error: {e}");
+                    std::process::exit(2);
+                })))
             }
             "--interval" => {
                 interval = next("interval")
@@ -281,6 +288,18 @@ fn main() -> ExitCode {
     let Some(node_rpc) = node_rpc else {
         eprintln!("error: --node-rpc is required\n{USAGE}");
         return ExitCode::from(2);
+    };
+    let rpc_pass = match lm_stratum::rpc::rpc_pass_from(
+        rpc_pass_arg,
+        rpc_pass_file.as_deref(),
+        "LUCKY_MONITOR_RPC_PASS",
+    ) {
+        Ok(Some(p)) => p,
+        Ok(None) => "p".to_string(),
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
     };
     if interval == 0 {
         eprintln!("error: --interval must be >= 1 (0 busy-loops the RPC)");
