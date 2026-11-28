@@ -69,11 +69,11 @@ jobs:
         run: |
           set -e
           OUT="$RUNNER_TEMP/lucky-lode-miner-${{ inputs.version }}.apk"
-          apksigner sign --ks "$RUNNER_TEMP/luckylode-miner.keystore" \
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign --ks "$RUNNER_TEMP/luckylode-miner.keystore" \
             --ks-pass "pass:$KS_PASS" --ks-key-alias "$KEY_ALIAS" \
             --key-pass "pass:$KEY_PASS" --out "$OUT" \
             lm-mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
-          apksigner verify --print-certs "$OUT" | tee "$RUNNER_TEMP/certs.txt"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$OUT" | tee "$RUNNER_TEMP/certs.txt"
           sha256sum "$OUT" >> "$RUNNER_TEMP/certs.txt"
           echo "APK=$OUT" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
