@@ -72,17 +72,30 @@ the password is recorded in `internal/keystores/README.md`).
 was never recorded and is unrecoverable; the current keystore (SHA-256
 `BD:6F:FA:73…`) replaces it. Installs signed with the old key must be
 uninstalled before installing the new APK. Current release artifact:
-`~/lucky-lode-miner-0.3.1.apk` (divisions boards, V2 authority pin
-rotated 2026-11-27). Live-verified on the KVM emulator vs the public
-testnet pool: V1 worker `android-030` (4 shares, `phone` division) and
-V2 worker `android-v2c` with the then-current pin (4 shares, `phone`
-division). The 0.3.1 rebuild is a constant-only change: the new V2
-pin was re-proven with the reference CLI against the rotated pool key
-(Noise handshake + job dispatch). Re-run the emulator check at the
-next UI change. The 0.1.0-era rows still visible in pool history
-(`v2 lm-miner cpu`) are the pre-vendor-fix build — that install
-predated the re-key and could not update in place (signature changed),
-it had to be uninstalled first.
+`~/lucky-lode-miner-0.3.3.apk` (V2 by default, V2 authority pin
+rotated 2026-11-27, scheduler handle table).
+
+### CI signing (off-box)
+
+`.github/workflows/android-release.yml` builds and signs the APK on a
+GitHub runner. Add these repository secrets (Settings → Secrets and
+variables → Actions) before dispatching it:
+
+- `ANDROID_KEYSTORE_BASE64` — `base64 -w0 internal/keystores/luckylode-miner.keystore`
+- `ANDROID_KEYSTORE_PASSWORD` — the keystore password (see `internal/keystores/README.md`)
+- `ANDROID_KEY_ALIAS` — `luckylode`
+- `ANDROID_KEY_PASSWORD` — the key password
+
+The workflow refuses to sign without them; it never writes the key to
+the repository. It uploads the signed APK plus `certs.txt`
+(certificate fingerprints and SHA-256). For a tagged release the same
+values may be supplied as environment variables to a local build.
+
+The 0.3.3 build changes constants and the JNI handle table only (V2
+default, rotated pin); re-run the emulator check at the next UI change.
+The 0.1.0-era rows still visible in pool history (`v2 lm-miner cpu`) are
+the pre-vendor-fix build — that install predated the re-key and could
+not update in place (signature changed), it had to be uninstalled first.
 
 ## Test on the emulator
 

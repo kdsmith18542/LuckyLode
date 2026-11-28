@@ -11,8 +11,10 @@ android {
         applicationId = "cc.luckylode.miner"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.3.3"
+        versionCode = 7
+        // CI can pass -PversionName for a tagged release; local builds use
+        // the checked-in value.
+        versionName = (project.findProperty("versionName") as String?) ?: "0.3.4"
     }
 
     buildTypes {

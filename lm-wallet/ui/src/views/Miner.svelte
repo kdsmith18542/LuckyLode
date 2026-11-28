@@ -6,6 +6,7 @@
   let threads = $state(4);
   let duty = $state(100);
   let maxTemp = $state(80);
+  let tls = $state(false);
   let gpus = $state<any[]>([]);
   let gpuSel = $state("0:0");
   let gpuBatch = $state(512);
@@ -30,6 +31,7 @@
       if (Number.isFinite(+k.threads) && +k.threads > 0) threads = +k.threads;
       if (Number.isFinite(+k.duty) && +k.duty > 0 && +k.duty <= 100) duty = +k.duty;
       if (Number.isFinite(+k.maxTemp) && +k.maxTemp >= 0) maxTemp = +k.maxTemp;
+      if (typeof k.tls === "boolean") tls = k.tls;
       if (typeof k.gpuSel === "string" && /^\d+:\d+$/.test(k.gpuSel)) {
         gpuSel = k.gpuSel;
         gpuSelSaved = true;
@@ -45,7 +47,7 @@
     try {
       localStorage.setItem(
         KNOB_KEY,
-        JSON.stringify({ mode, device, threads, duty, maxTemp, gpuSel, gpuBatch, maxPower }),
+        JSON.stringify({ mode, device, threads, duty, maxTemp, tls, gpuSel, gpuBatch, maxPower }),
       );
     } catch {
       /* storage unavailable: knobs just don't persist */
@@ -101,6 +103,7 @@
         await api.minerStart({
           pool: cfg.pool_stratum,
           worker: cfg.mining_worker.trim(),
+          tls,
           ...knobs,
         });
       }
@@ -167,6 +170,10 @@
   {#if mode === "pool"}
     <label for="st">stratum endpoint (host:port)</label>
     <input id="st" bind:value={cfg.pool_stratum} spellcheck="false" disabled={running} />
+    <label class="muted" style="display:flex;gap:8px;align-items:center;margin-top:6px">
+      <input type="checkbox" bind:checked={tls} disabled={running} style="width:auto" />
+      TLS — the official pool serves stratum+TLS on <b>luckylode.cc:3443</b> (plaintext is :3346; V2/Noise is :3347)
+    </label>
     <label for="wk">worker name (is the payout address — the pool pays here; blank = your wallet)</label>
   <div class="row">
     <input

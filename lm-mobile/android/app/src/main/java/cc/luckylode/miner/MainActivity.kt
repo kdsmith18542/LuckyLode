@@ -137,7 +137,7 @@ class MainActivity : Activity() {
             // Stratum V2 (Noise NX). The official pool serves it on its own
             // port; the worker field can stay on the V1 default.
             text = "Use Stratum V2 (Noise) — official pool :3347"
-            isChecked = prefs.getBoolean(MiningService.KEY_V2, false)
+            isChecked = prefs.getBoolean(MiningService.KEY_V2, true)
         }
         val v2Authority = input(
             "V2 authority URL key (blank = official pool default)",

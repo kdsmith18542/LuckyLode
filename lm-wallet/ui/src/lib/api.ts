@@ -88,6 +88,7 @@ export const minerStart = (p: {
   gpu_device?: number;
   gpu_batch?: number;
   max_power?: number;
+  tls?: boolean;
 }) => invoke<void>("miner_start", p);
 /** Solo mining against the wallet's own node (full-reward templates:
  * jackpot + pot + prize, no pool). Requires the node coinbase to pay this wallet —

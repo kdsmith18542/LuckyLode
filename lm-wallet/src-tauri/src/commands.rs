@@ -1693,6 +1693,7 @@ pub fn miner_start(
     gpu_device: Option<usize>,
     gpu_batch: Option<usize>,
     max_power: Option<u32>,
+    tls: Option<bool>,
 ) -> Result<(), String> {
     let mut slot = state
         .miner
@@ -1733,6 +1734,7 @@ pub fn miner_start(
         gpu_device.unwrap_or(0),
         gpu_batch.unwrap_or(512),
         max_power.unwrap_or(0),
+        tls.unwrap_or(false),
     )?;
     *slot = Some(m);
     Ok(())

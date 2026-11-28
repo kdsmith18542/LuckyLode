@@ -98,7 +98,7 @@ class MiningService : Service() {
     }
 
     private fun startMiner(threads: Int): Boolean {
-        val v2 = prefs.getBoolean(KEY_V2, false)
+        val v2 = prefs.getBoolean(KEY_V2, true)
         var pool = prefs.getString(KEY_POOL, DEFAULT_POOL) ?: DEFAULT_POOL
         // The official pool serves V2 on its own port; when V2 is on and
         // the pool field still points at the V1 default, switch to the V2

@@ -97,10 +97,19 @@ pub fn start(
     gpu_device: usize,
     gpu_batch: usize,
     max_power: u32,
+    tls: bool,
 ) -> Result<Miner, String> {
     if worker.trim().is_empty() {
         return Err("set a payout address (worker name) first".to_string());
     }
+    // The official pool's stock endpoint is plaintext 3346; its TLS bind
+    // is 3443. Ticking TLS with the stock endpoint should reach the TLS
+    // port instead of failing against plaintext.
+    let pool = if tls && pool.trim() == "luckylode.cc:3346" {
+        "luckylode.cc:3443".to_string()
+    } else {
+        pool
+    };
     // Surface a bad thermal/duty config before spawning anything.
     let _ = MiningPolicy::new(max_temp, duty.min(100) as i64)?;
     if pool
@@ -149,6 +158,7 @@ pub fn start(
                 gpu_device,
                 gpu_batch,
                 max_power,
+                tls,
             )
         })
         .map_err(|e| format!("cannot spawn mining thread: {e}"))?;
@@ -170,6 +180,7 @@ fn run(
     gpu_device: usize,
     gpu_batch: usize,
     max_power: u32,
+    tls: bool,
 ) {
     let policy = match MiningPolicy::new(max_temp, duty.min(100) as i64) {
         Ok(p) => p,
@@ -259,7 +270,11 @@ fn run(
         // window reconnects pointlessly (seen live). The CLI default 30 s
         // only reconnects when genuinely starved.
         job_timeout_secs: 30,
-        tls: None,
+        tls: tls.then_some(lm_miner::pool_loop::TlsCfg {
+            server_name: None,
+            ca_pem: None,
+            insecure: false,
+        }),
         report_secs: 5,
         ..PoolConfig::new(String::new(), String::new())
     };
@@ -927,6 +942,7 @@ mod tests {
             0,
             512,
             0,
+            false,
         )
         .expect("start");
         std::thread::sleep(Duration::from_secs(20));
@@ -1124,6 +1140,7 @@ lucky-coinbase-maturity=1\n";
             0,
             512,
             0,
+            false,
         )
         .expect("start");
         std::thread::sleep(Duration::from_secs(20));
