@@ -1256,10 +1256,18 @@ pub fn wallet_change_password(
 /// gate this behind a warning).
 #[tauri::command]
 pub fn wallet_reveal(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
-    let s = state
+    let mut s = state
         .session
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // The backup phrase is money-grade: the 15-minute idle lock must
+    // apply here too (security audit M-3). Wipe on expiry, exactly like
+    // a money command.
+    if s.as_ref().map(|sess| sess.expired()).unwrap_or(false) {
+        if let Some(mut sess) = s.take() {
+            sess.wipe();
+        }
+    }
     let sess = s
         .as_ref()
         .ok_or_else(|| "wallet is locked — unlock it first".to_string())?;

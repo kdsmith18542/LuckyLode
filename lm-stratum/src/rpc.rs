@@ -118,8 +118,11 @@ impl RpcClient {
         stream
             .write_all(req.as_bytes())
             .map_err(|e| format!("write: {e}"))?;
+        // Cap the response (security audit M-11): a hostile/compromised
+        // node URL must not OOM the client.
         let mut resp = Vec::new();
         stream
+            .take(8 * 1024 * 1024)
             .read_to_end(&mut resp)
             .map_err(|e| format!("read: {e}"))?;
         let split = find_subslice(&resp, b"\r\n\r\n")

@@ -103,27 +103,30 @@ impl PolicyRuntime {
         // Thermal guard: pause at/above cap, resume below cap-2 after the
         // minimum dwell; escalating backoff while still hot.
         if let Some(cap) = self.policy.max_temp_c {
-            if temp_c >= 0 {
-                if !self.paused && temp_c >= cap {
-                    self.paused = true;
-                    self.pause_started = self.clock;
+            if !self.paused && temp_c >= 0 && temp_c >= cap {
+                self.paused = true;
+                self.pause_started = self.clock;
+                self.backoff_secs = BACKOFF_MIN_SECS;
+                eprintln!(
+                    "thermal: pausing at {temp_c}C (cap {cap}C, backoff {}s)",
+                    self.backoff_secs
+                );
+            }
+            // The latch must survive a sensor dropout: temp_c < 0 is
+            // "unknown", not "cool". Keeping the pause and the backoff
+            // here is the security-audit H3 fix (a -1 read used to resume
+            // full mining while still hot).
+            if self.paused {
+                let dwell_ok = self.clock - self.pause_started >= MIN_DWELL;
+                let cool = temp_c >= 0 && temp_c < cap - HYSTERESIS_C;
+                if dwell_ok && cool {
+                    self.paused = false;
                     self.backoff_secs = BACKOFF_MIN_SECS;
-                    eprintln!(
-                        "thermal: pausing at {temp_c}C (cap {cap}C, backoff {}s)",
-                        self.backoff_secs
-                    );
-                }
-                if self.paused {
-                    let dwell_ok = self.clock - self.pause_started >= MIN_DWELL;
-                    if dwell_ok && temp_c < cap - HYSTERESIS_C {
-                        self.paused = false;
-                        self.backoff_secs = BACKOFF_MIN_SECS;
-                        eprintln!("thermal: resuming at {temp_c}C");
-                    } else {
-                        sleep += Duration::from_secs(self.backoff_secs);
-                        if self.backoff_secs < BACKOFF_MAX_SECS {
-                            self.backoff_secs = (self.backoff_secs * 2).min(BACKOFF_MAX_SECS);
-                        }
+                    eprintln!("thermal: resuming at {temp_c}C");
+                } else {
+                    sleep += Duration::from_secs(self.backoff_secs);
+                    if self.backoff_secs < BACKOFF_MAX_SECS {
+                        self.backoff_secs = (self.backoff_secs * 2).min(BACKOFF_MAX_SECS);
                     }
                 }
             }
@@ -207,6 +210,19 @@ mod tests {
         // capped at 60s per chunk
         let mut rt = MiningPolicy::new(0, 1).unwrap().runtime();
         assert_eq!(ms(rt.decide(-1, Duration::from_secs(600))), 60_000);
+    }
+
+    #[test]
+    fn paused_survives_sensor_dropout() {
+        // Trip at the cap, then lose the sensor: the latch must hold and
+        // keep returning a non-zero backoff (security-audit H3).
+        let mut rt = MiningPolicy::new(80, 100).unwrap().runtime();
+        let d = rt.decide(85, Duration::from_secs(1));
+        assert!(rt.is_paused());
+        assert!(d > Duration::ZERO); // the pause backoff
+        let d = rt.decide(-1, Duration::from_secs(1));
+        assert!(rt.is_paused());
+        assert!(d > Duration::ZERO);
     }
 
     #[test]

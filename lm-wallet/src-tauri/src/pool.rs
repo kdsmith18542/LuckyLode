@@ -64,8 +64,13 @@ fn request(method: &str, url: &str, body: Option<&str>) -> Result<String, String
     stream
         .write_all(req.as_bytes())
         .map_err(|e| e.to_string())?;
+    // Cap the response (security audit M-11): a hostile pool URL must not
+    // OOM the wallet.
     let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+    stream
+        .take(8 * 1024 * 1024)
+        .read_to_end(&mut raw)
+        .map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&raw);
     let (head, body) = text.split_once("\r\n\r\n").ok_or("malformed response")?;
     let status = head.lines().next().unwrap_or("");

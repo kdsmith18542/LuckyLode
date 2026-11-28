@@ -105,7 +105,10 @@ class MiningService : Service() {
         // endpoint (the field itself stays untouched so toggling back is
         // trivial).
         if (v2 && pool == DEFAULT_POOL) pool = DEFAULT_POOL_V2
+        // Blank means "use the official pin" (security audit H-2): never
+        // fall through to an unpinned V2 session.
         val authority = prefs.getString(KEY_V2_AUTHORITY, DEFAULT_V2_AUTHORITY)
+            ?.takeUnless { it.isBlank() } ?: DEFAULT_V2_AUTHORITY
             ?.trim().orEmpty()
         return NativeCore.nativePoolStart(
             pool,

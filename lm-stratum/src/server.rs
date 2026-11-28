@@ -723,6 +723,46 @@ fn apply_block_found<P: TemplateProvider + 'static>(
     }
 }
 
+/// Bounded line reader (security audit H1): `BufRead::read_line` keeps
+/// appending while the peer streams without a newline, so the tick-level
+/// cap alone can be bypassed. Cap inside the fill_buf loop so no single
+/// call can grow `line` past `cap`.
+fn read_line_capped<R: BufRead>(
+    r: &mut R,
+    line: &mut String,
+    cap: usize,
+) -> std::io::Result<usize> {
+    let mut total = 0usize;
+    loop {
+        let avail = r.fill_buf()?;
+        if avail.is_empty() {
+            return Ok(total);
+        }
+        if let Some(pos) = avail.iter().position(|b| *b == b'\n') {
+            let chunk = std::str::from_utf8(&avail[..=pos]).map_err(|_| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid utf8")
+            })?;
+            line.push_str(chunk);
+            let n = pos + 1;
+            r.consume(n);
+            total += n;
+            return Ok(total);
+        }
+        let chunk = std::str::from_utf8(avail)
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid utf8"))?;
+        line.push_str(chunk);
+        let n = avail.len();
+        r.consume(n);
+        total += n;
+        if line.len() > cap {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "line too long",
+            ));
+        }
+    }
+}
+
 fn handle_conn<P: TemplateProvider + 'static>(
     stream: TcpStream,
     shared: Arc<Shared<P>>,
@@ -793,7 +833,7 @@ fn handle_conn<P: TemplateProvider + 'static>(
         // never got a response and reconnected (found in testing with pcaps:
         // submit body ACKed, pool silent 10 s, then FIN). Keep accumulating
         // in `line` until a full line arrives.
-        match stream.read_line(&mut line) {
+        match read_line_capped(&mut stream, &mut line, MAX_LINE_BYTES) {
             Ok(0) => break, // peer closed
             Ok(_) => {}
             Err(e)

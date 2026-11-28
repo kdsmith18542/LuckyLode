@@ -10,6 +10,10 @@ use std::collections::{HashMap, VecDeque};
 pub const RATE_WINDOWS: [u64; 4] = [60, 600, 3_600, 86_400];
 /// Share-log cap (≈ a day of shares at reference rates; 24 B × 100k).
 pub const SHARE_LOG_CAP: usize = 100_000;
+/// Hard cap on the worker-name map (security audit H2): an open pool must
+/// not let one connection grow it without bound. The least-recently-seen
+/// idle entry is evicted; the payout ledger keeps its owed balance.
+pub const MAX_WORKERS: usize = 50_000;
 /// A worker with no share in this long renders offline.
 pub const ONLINE_WINDOW_SECS: u64 = 300;
 /// Workers idle longer than this disappear from the workers display
@@ -54,6 +58,19 @@ impl WorkerStats {
     /// Register/refresh a worker at authorize time. `agent` comes from the
     /// connection's subscribe (empty when the client sent none).
     pub fn authorized(&mut self, miner: &str, agent: &str, now: u64) {
+        // Cap the map (security audit H2): evict the least-recently-seen
+        // entry when a new name arrives at capacity. The ledger's owed
+        // balance is separate and survives the stats eviction.
+        if !self.workers.contains_key(miner) && self.workers.len() >= MAX_WORKERS {
+            if let Some(k) = self
+                .workers
+                .iter()
+                .min_by_key(|(_, w)| w.last_seen)
+                .map(|(k, _)| k.clone())
+            {
+                self.workers.remove(&k);
+            }
+        }
         // The worker NAME is the money identity:
         // it keys the payout ledger and doubles as the payout address, so
         // a later authorize can never redirect someone else's balance.

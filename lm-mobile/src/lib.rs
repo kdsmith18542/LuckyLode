@@ -298,14 +298,18 @@ fn jstring_arg(env: &mut JNIEnv, s: JString) -> String {
     env.get_string(&s).map(|s| s.into()).unwrap_or_default()
 }
 
-/// Parse the pool's V2 authority URL key (spec §4.7 base58check). Empty
-/// or invalid input means "no pin" (the loop still connects, unpinned).
-fn parse_v2_authority(s: &str) -> Option<[u8; 32]> {
+/// Parse the pool's V2 authority URL key (spec §4.7 base58check).
+/// Security audit H-2: an EMPTY value means the default pin; an invalid
+/// non-empty value must be a hard error, never a silent unpinned connect
+/// (a network attacker could impersonate the pool and steal rewards).
+fn parse_v2_authority(s: &str) -> Result<Option<[u8; 32]>, String> {
     let s = s.trim();
     if s.is_empty() {
-        return None;
+        return Ok(None);
     }
-    lm_stratum::v2_session::parse_authority_url_key(s).ok()
+    lm_stratum::v2_session::parse_authority_url_key(s)
+        .map(Some)
+        .map_err(|e| format!("invalid V2 authority key: {e}"))
 }
 
 /// Start mining: `pool` = HOST:PORT, `worker` = the pool identity,
@@ -339,7 +343,14 @@ pub extern "system" fn Java_cc_luckylode_miner_NativeCore_nativePoolStart0(
     };
     let use_v2 = v2 != 0;
     let authority = if use_v2 {
-        parse_v2_authority(&jstring_arg(&mut env, v2_authority))
+        match parse_v2_authority(&jstring_arg(&mut env, v2_authority)) {
+            Ok(a) => a,
+            Err(e) => {
+                // A bad pin must refuse the start, never silently unpin.
+                eprintln!("v2 authority rejected: {e}");
+                return 0;
+            }
+        }
     } else {
         None
     };
