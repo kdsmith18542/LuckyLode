@@ -24,8 +24,13 @@
   split **4% jackpot reserve / 1% Lucky Pot**; jackpots pay the finder up
   to `5×R`, pot draws pay tiered splashes (10/25/50%, pity-timer floor);
   jackpot-reserve overflow feeds the prize fund, pot overflow burns.
-  Expectation-neutral by construction — the game layer redistributes
-  miner-earned value, it never mints.
+  The game layer never mints — it redistributes the existing levy. At
+  the 50/50 target the jackpot's expected payout is ~2.5% of R, so the
+  structural overflow into the prize fund is ~1.5% of R (the full 4%
+  is the 8,000-seed startup phase); the Draw pays it to stakers under
+  the rev-1.4 budget `10% of trailing inflow + 2% of the fund balance
+  + 1 LKYL/epoch`, which stabilizes the fund at ~45 epochs of inflow
+  instead of letting it accumulate without bound.
 - **Luckynodes** (docs/11 §11.6, doc 06 §6.7): on-chain `ln-*`
   identities whose heartbeats enter the consensus Luckynode Draw, paid
   from the prize fund — **never from inflation** and never through pool

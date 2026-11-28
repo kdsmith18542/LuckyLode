@@ -49,12 +49,18 @@ Per block, with base reward `R` (emission schedule, doc 04) and fees `F`:
 | `LEVY_PERMYRIAD` | 500 (5% of `R + F`), split **4% jackpot reserve / 1% Lucky Pot** (§6.6) |
 | `JACKPOT_BONUS_MULT` | 5 (bonus = `5 × R`, paid from reserve) |
 | `JACKPOT_RESERVE_CAP` | `50 × R` (current `R`) |
-| Normal block payout | `R + F − levy`; reserve `+= levy` (up to cap) |
+| Normal block payout | `R + F − levy`; jackpot reserve `+= 4/5 of the levy` (up to cap); pot `+= 1/5` |
 | Jackpot block payout | `(R + F − levy) + min(5R, reserve)`; reserve `−= paid bonus` |
 
-Neutrality: expected bonus outflow per block = `0.01 × 5R = 0.05R` =
-expected levy inflow `0.05(R+F)` minus a hair (fees make it slightly
-positive-sum — fine, fees feed the spectacle).
+Neutrality, corrected for the shipped PoW-only draw gate and the 4/1
+split: at the 50/50 target, jackpots (1/100 of **PoW** blocks, 5R)
+expect `0.5 × 0.01 × 5R = 0.025R`, while the jackpot slice is
+`0.04(R+F)`. The ~`0.015R` structural excess over the 50·R cap is the
+prize fund's long-run inflow (the 4% full flow is the 8,000-seed
+startup phase). At 100% PoW the expected `0.05R` exceeds the 4% slice
+and the 8,000 seed covers the difference; the pot's 1% is a separate
+leg. The game layer is therefore not strictly neutral: the jackpot
+overflow funds the Draw and the pot's cap overflow burns.
 
 - **Genesis game-fund seed (rev 1.1):** the reserve and pot start seeded
   at height 0 from a consensus-locked game fund — jackpot **8,000 LKYL**
@@ -66,9 +72,10 @@ positive-sum — fine, fees feed the spectacle).
   drains.
 - **Overflow:** levy that would push the reserve past the cap flows to the
   **prize fund** (§6.7). Before rev 1.3 the overflow was unspendable
-  bookkeeping that pools tracked privately; rev 1.3 mints it into the
-  consensus prize fund, spendable only by Luckynode Draw claims. Fully
-  traceable on the dashboard (doc 04 §4.2).
+  bookkeeping that pools tracked privately; rev 1.3 **credits** it to
+  the consensus prize fund (it is the existing levy, not new supply),
+  spendable only by Luckynode Draw claims. Fully traceable on the
+  dashboard (doc 04 §4.2).
 - **Reorgs:** reserve accounting reverts with blocks like any state. No
   special casing.
 - **Replay-derivability invariant (added 2026-10-17, after two live
@@ -184,7 +191,10 @@ like any other block builder.
   pattern as the other game funds (no keys, no address; spendable only
   through draw claims). Mainnet value is finalized at the ceremony.
 - **Debited** only by draw claims, exactly as claimed. Unclaimed
-  budgets roll forward — the fund accumulates, it never vaporizes.
+  budgets stay in the fund; the rev 1.4 2%-of-balance budget term pays
+  them out over subsequent epochs (the fund stabilizes at ~45 epochs of
+  inflow rather than accumulating without bound). Nothing vaporizes and
+  nothing is burned.
 - New conservation identity (extends §6.2):
   `miner + Δreserve + Δpot + Δprize + to_burn == R + F`, where the
   coinbase ceiling grows to
@@ -223,14 +233,20 @@ controller). Registering `ln-<yourname>@` **is** registration:
 - **Winner:** `u64(seed[..8]) % Σweights`, walked id-ascending — the
   exact v1 `draw_winner` math (mirrored in `lm-rewards::prize`), computed
   over the entrant set as of the boundary's parent state.
-- **Budget:** `floor(trailing-epoch prize inflow × 1000 / 10000)` (10%
-  slice, frozen — v1's `DEFAULT_LUCKYNODE_SLICE_BPS`) **plus a fixed
-  seed release** of `seed / 1000` per epoch (1 LKYL at the 1,000 LKYL
-  seed — the fund's front-load, draining the seed over ~1,000 epochs;
-  a pure inflow-slice budget would recycle organic inflow forever while
-  the seed sat dead), capped at the fund balance. Zero inflow still
-  pays the release; the slice scales with hashrate. No pity timer —
-  the formula self-throttles.
+- **Budget (rev 1.4, 2026-11-28):**
+  `min(floor(trailing-epoch prize inflow × 1000 / 10000)
+  + floor(fund balance × 200 / 10000) + seed / 1000, fund balance)`.
+  That is the 10% inflow slice (frozen — v1's
+  `DEFAULT_LUCKYNODE_SLICE_BPS`) **plus a 2% balance slice** plus the
+  fixed 1 LKYL/epoch seed release, capped at the fund. The balance
+  term pays out the accumulated overflow: at a steady inflow the fund
+  settles at `(1 − 10%) / 2% = 45` epochs (~90 days on mainnet) of
+  inflow — a buffer for zero-inflow periods, not an unbounded reserve.
+  The legacy inflow-only formula applies below the activation boundary
+  (mainnet genesis; testnet h1200 = epoch 400; regtest genesis), so old
+  claims replay unchanged. Zero inflow still pays the release; the
+  slices scale with hashrate and the fund. No pity timer — the formula
+  self-throttles.
 - **Claim (directed, like the seed funds):** any block in epoch
   `E` may carry a coinbase output paying the **winner's registered
   primary-address script**, up to the epoch budget. `ConnectBlock`

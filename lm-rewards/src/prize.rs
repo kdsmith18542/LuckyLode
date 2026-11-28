@@ -42,6 +42,12 @@ pub fn seed_release(seed: u64) -> u64 {
     seed / PRIZE_SEED_RELEASE_DIVISOR
 }
 
+/// Balance-aware budget (rev 1.4, 2026-11-28): the accumulated fund
+/// pays out a slice of its own balance each epoch, so the fund
+/// stabilizes at ~45 epochs of inflow instead of growing without bound.
+/// 200 = 2% per epoch; (100% - 10%) / 2% = 45 epochs of buffer.
+pub const PRIZE_BALANCE_BPS: u64 = 200;
+
 /// Draw budget: the slice of the trailing inflow plus the fixed seed
 /// release, capped at the fund balance (a draw may only spend what the
 /// fund holds). Zero inflow still pays the seed release while organic
@@ -50,6 +56,22 @@ pub fn seed_release(seed: u64) -> u64 {
 pub fn budget(inflow: u64, balance: u64, slice_bps: u64, seed: u64) -> u64 {
     let slice = u128::from(inflow) * u128::from(slice_bps) / u128::from(PRIZE_SLICE_DENOM);
     let budget = slice + u128::from(seed_release(seed));
+    budget.min(u128::from(balance)) as u64
+}
+
+/// Balance-aware budget (rev 1.4): trailing-inflow slice + balance
+/// slice + seed release, capped at the balance.
+#[must_use]
+pub fn budget_with_balance(
+    inflow: u64,
+    balance: u64,
+    slice_bps: u64,
+    seed: u64,
+    balance_bps: u64,
+) -> u64 {
+    let slice = u128::from(inflow) * u128::from(slice_bps) / u128::from(PRIZE_SLICE_DENOM);
+    let balance_slice = u128::from(balance) * u128::from(balance_bps) / 10_000;
+    let budget = slice + balance_slice + u128::from(seed_release(seed));
     budget.min(u128::from(balance)) as u64
 }
 
@@ -88,6 +110,7 @@ mod tests {
     fn constants_are_the_frozen_spec() {
         assert_eq!(PRIZE_SEED, 100_000_000_000);
         assert_eq!(PRIZE_SLICE_BPS, 1_000);
+        assert_eq!(PRIZE_BALANCE_BPS, 200);
     }
 
     #[test]
@@ -126,6 +149,33 @@ mod tests {
         assert_eq!(budget(100, 5, PRIZE_SLICE_BPS, PRIZE_SEED), 5); // capped at balance
                                                                     // Draw 51 live vector (v1 shape, seed 0): inflow 2,952,381 -> floor 10%.
         assert_eq!(budget(2_952_381, 2_952_381, PRIZE_SLICE_BPS, 0), 295_238);
+    }
+
+    #[test]
+    fn balance_aware_budget_matches_the_cpp_kat() {
+        // Seed + 2% balance + 10% inflow, capped at balance.
+        assert_eq!(
+            budget_with_balance(0, PRIZE_SEED, PRIZE_SLICE_BPS, PRIZE_SEED, PRIZE_BALANCE_BPS),
+            2_100_000_000
+        );
+        assert_eq!(
+            budget_with_balance(
+                1000,
+                PRIZE_SEED,
+                PRIZE_SLICE_BPS,
+                PRIZE_SEED,
+                PRIZE_BALANCE_BPS
+            ),
+            2_100_000_100
+        );
+        assert_eq!(
+            budget_with_balance(100, 5, PRIZE_SLICE_BPS, PRIZE_SEED, PRIZE_BALANCE_BPS),
+            5
+        );
+        assert_eq!(
+            budget_with_balance(2_952_381, 2_952_381, PRIZE_SLICE_BPS, 0, PRIZE_BALANCE_BPS),
+            354_285
+        );
     }
 
     #[test]
