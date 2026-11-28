@@ -15,6 +15,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ocl-icd-opencl-dev
       - name: Test workspace (unit + KAT + difficulty + jackpot gates)
         run: cargo test --workspace --locked
+      - name: Cargo audit (workspace lockfile)
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Formatting gate
         run: cargo fmt --all -- --check
       - name: Clippy (consensus code must be lint-clean)
@@ -83,6 +87,11 @@ jobs:
       - name: Wallet formatting gate
         working-directory: lm-wallet/src-tauri
         run: cargo fmt -- --check
+      - name: Cargo audit (wallet lockfile)
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: lm-wallet/src-tauri
 
   # Kotlin app unit tests (the JNI .so is only needed at packaging time;
   # these tests cover the decision-packing contract on the JVM).
