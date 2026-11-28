@@ -8,8 +8,13 @@
 //! and calls in over JNI with plain integers (deci-°C end to end — no
 //! float policy drift).
 //!
-//! Handles are `jlong` (Box::into_raw) so the JVM owns object lifetimes
-//! and calls [`native_scheduler_destroy`] from `Closeable`-style code.
+//! Handles are opaque `jlong` ids into a process-wide table, so a
+//! destroy racing a running tick can never free memory under the caller
+//! (security audit M-13: the old raw `Box` handles were freed in place).
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jint, jlong};
@@ -48,14 +53,20 @@ pub fn unpack_action(p: jlong) -> Action {
     }
 }
 
-/// A boxed Scheduler handle (Box::into_raw).
+/// A boxed Scheduler handle (a table id; never a raw pointer).
 type Handle = jlong;
 
-fn from_handle(h: Handle) -> &'static mut Scheduler {
-    // SAFETY: handles come from native_scheduler_create (Box::into_raw of
-    // a heap Scheduler) and are only used until destroyed, single-threaded
-    // from the Kotlin service.
-    unsafe { &mut *(h as *mut Scheduler) }
+static SCHEDULERS: OnceLock<Mutex<HashMap<Handle, Arc<Mutex<Scheduler>>>>> = OnceLock::new();
+static NEXT_HANDLE: AtomicI64 = AtomicI64::new(1);
+
+fn scheduler_table() -> &'static Mutex<HashMap<Handle, Arc<Mutex<Scheduler>>>> {
+    SCHEDULERS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn lock_table() -> std::sync::MutexGuard<'static, HashMap<Handle, Arc<Mutex<Scheduler>>>> {
+    scheduler_table()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Doc 07 §7.2 defaults as the constructor's fallback: any non-positive
@@ -110,7 +121,11 @@ pub extern "system" fn Java_cc_luckylode_miner_NativeCore_nativeSchedulerCreate0
         // A degenerate config returns 0 (the Kotlin side treats that as
         // "scheduler refused" — the same failure lm-sched documents).
         None => 0,
-        Some(s) => Box::into_raw(Box::new(s)) as jlong,
+        Some(s) => {
+            let id = NEXT_HANDLE.fetch_add(1, Ordering::SeqCst);
+            lock_table().insert(id, Arc::new(Mutex::new(s)));
+            id
+        }
     }
 }
 
@@ -121,8 +136,9 @@ pub extern "system" fn Java_cc_luckylode_miner_NativeCore_nativeSchedulerDestroy
     handle: jlong,
 ) {
     if handle != 0 {
-        // SAFETY: the matching Box::from_raw for nativeSchedulerCreate.
-        drop(unsafe { Box::from_raw(handle as *mut Scheduler) });
+        // Idempotent: a double destroy (or destroy racing a tick) just
+        // finds nothing. The Arc keeps a tick in flight safe.
+        lock_table().remove(&handle);
     }
 }
 
@@ -152,7 +168,21 @@ pub extern "system" fn Java_cc_luckylode_miner_NativeCore_nativeSchedulerDecide0
         charging: charging != 0,
         hour: hour.clamp(0, 23) as u8,
     };
-    let sched = from_handle(handle);
+    let sched = {
+        let table = lock_table();
+        table.get(&handle).map(Arc::clone)
+    };
+    let Some(sched) = sched else {
+        return pack_action(&Action {
+            mine: false,
+            threads: 0,
+            reason: Some(Reason::NoPower),
+            overnight_active: false,
+        });
+    };
+    let mut sched = sched
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     pack_action(&sched.decide(&sample))
 }
 
@@ -287,7 +317,6 @@ mod hex {
 // ---------------------------------------------------------------------
 
 use lm_miner::pool_loop::{PoolConfig, PoolMiner};
-use std::sync::Mutex;
 
 /// The running miner, if any. One per process — the service is the only
 /// starter, and a restart (thread-count change) replaces it under the
@@ -471,6 +500,28 @@ mod tests {
         ] {
             assert_eq!(unpack_action(pack_action(&a)), a);
         }
+    }
+
+    #[test]
+    fn scheduler_handles_survive_double_destroy() {
+        // Table handles, not raw pointers: a destroy racing a tick can
+        // never free memory under the caller (security audit M-13).
+        let id = NEXT_HANDLE.fetch_add(1, Ordering::SeqCst);
+        let s = Scheduler::new(Config::default()).expect("valid config");
+        lock_table().insert(id, Arc::new(Mutex::new(s)));
+        let held = lock_table().get(&id).cloned().expect("registered");
+        lock_table().remove(&id);
+        lock_table().remove(&id); // second destroy is a no-op
+        assert!(!lock_table().contains_key(&id));
+        // The in-flight holder still owns a live, usable scheduler.
+        let mut held = held.lock().expect("lock");
+        let action = held.decide(&Sample {
+            temp_deci: Some(400),
+            batt_pct: 80,
+            charging: true,
+            hour: 12,
+        });
+        assert!(action.threads > 0);
     }
 
     #[test]

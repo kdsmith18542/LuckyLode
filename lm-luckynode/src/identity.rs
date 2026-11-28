@@ -339,12 +339,14 @@ fn confirmations(rpc: &dyn NodeRpc, txid: &str) -> Result<u64, String> {
 /// (case-insensitive; the node enforces the rest).
 #[must_use]
 pub fn is_ln_name(name: &str) -> bool {
-    let mut l = name.to_lowercase();
-    if l.len() < 4 {
-        return false;
-    }
-    l.truncate(3);
-    l == "ln-"
+    // Count characters, not bytes: truncate(3) can panic inside a
+    // multibyte sequence (security audit L11).
+    name.chars().count() >= 4
+        && name
+            .chars()
+            .take(3)
+            .flat_map(char::to_lowercase)
+            .eq("ln-".chars())
 }
 
 #[cfg(test)]

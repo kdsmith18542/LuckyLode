@@ -149,6 +149,7 @@ fn http_get_json(url: &str) -> Result<serde_json::Value, String> {
             .write_all(req.as_bytes())
             .map_err(|e| format!("write: {e}"))?;
         stream
+            .take(4 * 1024 * 1024)
             .read_to_end(&mut raw)
             .map_err(|e| format!("read: {e}"))?;
     } else {
@@ -156,6 +157,7 @@ fn http_get_json(url: &str) -> Result<serde_json::Value, String> {
             .write_all(req.as_bytes())
             .map_err(|e| format!("write: {e}"))?;
         (&stream)
+            .take(4 * 1024 * 1024)
             .read_to_end(&mut raw)
             .map_err(|e| format!("read: {e}"))?;
     }

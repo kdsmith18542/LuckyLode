@@ -471,7 +471,25 @@ fn load_txmeta(dir: &Path) -> HashMap<String, TxMeta> {
 
 fn save_txmeta(dir: &Path, map: &HashMap<String, TxMeta>) {
     if let Ok(s) = serde_json::to_string(map) {
-        let _ = std::fs::write(dir.join(TXMETA_FILE), s);
+        // 0600 + atomic (security audit M-14): the cache holds the
+        // wallet's full transaction history; the old write was 0644 and
+        // truncate-in-place.
+        let path = dir.join(TXMETA_FILE);
+        let tmp = path.with_extension("tmp");
+        use std::io::Write as _;
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.mode(0o600);
+        }
+        if let Ok(mut f) = opts.open(&tmp) {
+            if f.write_all(s.as_bytes()).is_ok() && f.sync_all().is_ok() {
+                drop(f);
+                let _ = std::fs::rename(&tmp, &path);
+            }
+        }
     }
 }
 

@@ -58,7 +58,7 @@ fn blocks_page(
             h,
             if is_pos { "<b class=pos>PoS · minted</b>" } else { "<span class=dim>PoW</span>" },
             b["hash"].as_str().unwrap_or(""),
-            &b["hash"].as_str().unwrap_or("")[..16],
+            short_hash(b["hash"].as_str().unwrap_or("")),
             b["ntx"],
             fmt_time(t),
             reward,
@@ -175,6 +175,13 @@ fn emission_card(tip: i64) -> String {
     )
 }
 
+/// First 16 chars of a hash, or the whole value when it is short
+/// (security audit L5: `&hash[..16]` panics on a missing/short hash and
+/// poisons the indexer mutex).
+fn short_hash(h: &str) -> &str {
+    h.get(..16).unwrap_or(h)
+}
+
 fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -278,7 +285,7 @@ fn home(idx: &mut Indexer) -> String {
                 hh,
                 if is_pos { "<b class=pos>PoS · minted</b>" } else { "<span class=dim>PoW</span>" },
                 b["hash"].as_str().unwrap_or(""),
-                &b["hash"].as_str().unwrap_or("")[..16],
+                short_hash(b["hash"].as_str().unwrap_or("")),
                 b["ntx"],
                 idx.coinbase_total(hh).map(coins).unwrap_or_else(|_| "<span class=dim>–</span>".to_string()),
                 game_by_height.get(&hh).filter(|v| v.0 > 0).map(|v| coins(v.0)).unwrap_or_else(|| "<span class=dim>–</span>".to_string()),
@@ -1348,15 +1355,6 @@ fn err404() -> String {
     )
 }
 
-fn err500() -> String {
-    let body = "index unavailable";
-    format!(
-        "HTTP/1.1 500 Internal Server Error\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        body.len(),
-        body
-    )
-}
-
 fn resolve_block(idx: &Indexer, key: &str) -> Option<serde_json::Value> {
     if let Ok(h) = key.parse::<i64>() {
         if h >= 0 {
@@ -1583,13 +1581,30 @@ fn handle(idx: &mut Indexer, method: &str, path: &str) -> String {
 }
 
 pub fn serve(listener: TcpListener, idx: Arc<Mutex<Indexer>>) {
+    // Bounded concurrency: thread-per-connection with no cap lets an
+    // 8k-socket flood exhaust memory (security audit M3). 128 in flight;
+    // the rest get an immediate 503.
+    const MAX_HTTP_CONNS: usize = 128;
+    let active = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     for stream in listener.incoming() {
         let stream = match stream {
             Ok(s) => s,
             Err(_) => continue,
         };
+        if active.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= MAX_HTTP_CONNS {
+            active.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            let mut s = stream;
+            let _ = s.write_all(
+                b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+            continue;
+        }
         let idx = Arc::clone(&idx);
-        std::thread::spawn(move || serve_one(stream, idx));
+        let active = Arc::clone(&active);
+        std::thread::spawn(move || {
+            serve_one(stream, idx);
+            active.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        });
     }
 }
 
@@ -1605,9 +1620,14 @@ fn serve_one(stream: TcpStream, idx: Arc<Mutex<Indexer>>) {
     }
     let mut parts = request.split_whitespace();
     let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or("/"));
-    // Drain headers.
+    // Drain headers, bounded in bytes AND time (a 1-byte-per-9 s
+    // slowloris stays under the byte cap but must not hold the thread).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
     let mut header_bytes = request.len();
     loop {
+        if std::time::Instant::now() > deadline {
+            return;
+        }
         let mut line = String::new();
         match reader.read_line(&mut line) {
             Ok(0) | Err(_) => break,
@@ -1622,10 +1642,12 @@ fn serve_one(stream: TcpStream, idx: Arc<Mutex<Indexer>>) {
             }
         }
     }
-    let resp = match idx.lock() {
-        Ok(mut i) => handle(&mut i, method, path),
-        Err(_) => err500(),
-    };
+    // Poison-tolerant: a handler panic must not turn the whole explorer
+    // into permanent 500s (security audit M3).
+    let mut i = idx
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let resp = handle(&mut i, method, path);
     let _ = (&stream).write_all(resp.as_bytes());
 }
 

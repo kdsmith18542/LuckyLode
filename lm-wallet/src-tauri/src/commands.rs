@@ -216,7 +216,8 @@ pub fn node_start(state: State<'_, AppState>) -> Result<serde_json::Value, Strin
     }
     let datadir = node_proc::resolve_datadir(&datadir_cfg)?;
     std::fs::create_dir_all(&datadir).map_err(|e| format!("mkdir {datadir}: {e}"))?;
-    let args = node_proc::build_args(&datadir, &user, &pass, port, &extra);
+    node_proc::write_managed_conf(&datadir, &user, &pass)?;
+    let args = node_proc::build_args(&datadir, port, &extra);
     let child = node_proc::spawn(&bin, &args)?;
     let pid = child.id();
     {
@@ -501,6 +502,26 @@ fn node_host(url: &str) -> String {
 
 fn is_loopback_host(h: &str) -> bool {
     matches!(h, "localhost" | "127.0.0.1" | "::1" | "[::1]")
+}
+
+/// Money-spending node commands must target a node on THIS machine
+/// (security audit M-1): a shared/remote node's wallet is someone else's,
+/// and its operator could observe/replace the payment.
+fn require_loopback_node(state: &State<'_, AppState>, what: &str) -> Result<(), String> {
+    let host = {
+        let cfg = state
+            .cfg
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        node_host(&cfg.rpc_url)
+    };
+    if is_loopback_host(&host) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{what} spends fees from the CONNECTED node's wallet, so it refuses {host} — point Settings → Node at 127.0.0.1 first"
+        ))
+    }
 }
 
 /// Preview a payment: build + sign locally, stash the signed bytes for a
@@ -1479,6 +1500,7 @@ pub fn luckynode_register(
     address: String,
 ) -> Result<serde_json::Value, String> {
     use lm_luckynode::identity::{self, EnsureOutcome};
+    require_loopback_node(&state, "luckynode registration")?;
     if !identity::is_ln_name(&name) {
         return Err(format!(
             "identity name must live in the ln- namespace (got {name:?})"
@@ -1528,6 +1550,7 @@ pub fn luckynode_service_start(
     address: String,
 ) -> Result<serde_json::Value, String> {
     use lm_luckynode::identity;
+    require_loopback_node(&state, "the luckynode heartbeat service")?;
     if !identity::is_ln_name(&name) {
         return Err(format!(
             "identity name must live in the ln- namespace (got {name:?})"

@@ -651,75 +651,91 @@ impl GpuDevice {
         // its event is waited on (Drop).
         let init_ptr = init_flat.as_ptr() as *const c_void;
         let out_ptr = out_flat.as_mut_ptr() as *mut c_void;
-        ck(
-            unsafe {
-                clEnqueueWriteBuffer(
-                    self.queue,
-                    bufs.init,
-                    CL_FALSE,
-                    0,
-                    init_flat.len() * 8,
-                    init_ptr,
-                    0,
-                    ptr::null(),
-                    ptr::null_mut(),
-                )
-            },
-            "clEnqueueWriteBuffer(init)",
-        )?;
-        for (i, buf) in [bufs.init, bufs.mem, bufs.out, bufs.scratch]
-            .iter()
-            .enumerate()
-        {
-            let mut b = *buf;
+        // Everything after the first enqueue must not return early while
+        // the queue still references the host vectors (security audit
+        // M-5): on any error, finish the queue before they free.
+        let queued = (|| -> Result<*mut c_void, String> {
             ck(
                 unsafe {
-                    clSetKernelArg(self.kernel, i as u32, 8, &mut b as *mut _ as *const c_void)
+                    clEnqueueWriteBuffer(
+                        self.queue,
+                        bufs.init,
+                        CL_FALSE,
+                        0,
+                        init_flat.len() * 8,
+                        init_ptr,
+                        0,
+                        ptr::null(),
+                        ptr::null_mut(),
+                    )
                 },
-                "clSetKernelArg",
+                "clEnqueueWriteBuffer(init)",
             )?;
+            for (i, buf) in [bufs.init, bufs.mem, bufs.out, bufs.scratch]
+                .iter()
+                .enumerate()
+            {
+                let mut b = *buf;
+                ck(
+                    unsafe {
+                        clSetKernelArg(self.kernel, i as u32, 8, &mut b as *mut _ as *const c_void)
+                    },
+                    "clSetKernelArg",
+                )?;
+            }
+            let global = n_pad * 8;
+            let local = LOCAL;
+            ck(
+                unsafe {
+                    clEnqueueNDRangeKernel(
+                        self.queue,
+                        self.kernel,
+                        1,
+                        ptr::null(),
+                        &global as *const usize,
+                        &local as *const usize,
+                        0,
+                        ptr::null(),
+                        ptr::null_mut(),
+                    )
+                },
+                "clEnqueueNDRangeKernel",
+            )?;
+            let mut event: *mut c_void = ptr::null_mut();
+            ck(
+                unsafe {
+                    clEnqueueReadBuffer(
+                        self.queue,
+                        bufs.out,
+                        CL_FALSE,
+                        0,
+                        out_flat.len() * 8,
+                        out_ptr,
+                        0,
+                        ptr::null(),
+                        &mut event as *mut *mut c_void,
+                    )
+                },
+                "clEnqueueReadBuffer(out)",
+            )?;
+            Ok(event)
+        })();
+        match queued {
+            Ok(event) => Ok(PendingBatch {
+                event,
+                n,
+                init_flat,
+                out_flat,
+            }),
+            Err(e) => {
+                // The error paths above may have left writes/fills in
+                // flight against `init_flat`/`out_flat`.
+                unsafe {
+                    let _ = clFinish(self.queue);
+                }
+                Err(e)
+            }
         }
-        let global = n_pad * 8;
-        let local = LOCAL;
-        ck(
-            unsafe {
-                clEnqueueNDRangeKernel(
-                    self.queue,
-                    self.kernel,
-                    1,
-                    ptr::null(),
-                    &global as *const usize,
-                    &local as *const usize,
-                    0,
-                    ptr::null(),
-                    ptr::null_mut(),
-                )
-            },
-            "clEnqueueNDRangeKernel",
-        )?;
-        let mut event: *mut c_void = ptr::null_mut();
-        ck(
-            unsafe {
-                clEnqueueReadBuffer(
-                    self.queue,
-                    bufs.out,
-                    CL_FALSE,
-                    0,
-                    out_flat.len() * 8,
-                    out_ptr,
-                    0,
-                    ptr::null(),
-                    &mut event as *mut *mut c_void,
-                )
-            },
-            "clEnqueueReadBuffer(out)",
-        )?;
-        Ok(PendingBatch {
-            event,
-            n,
-            init_flat,
-            out_flat,
-        })
     }
 
     /// Run the fill for a batch of instances. `inits[i]` = the two initial

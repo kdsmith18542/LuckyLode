@@ -28,9 +28,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "usage:
   faucet --node-rpc HOST:PORT --bind HOST:PORT [--rpc-user U] [--rpc-pass P]
-         [--amount COINS] [--per-address-secs N] [--state-file PATH] [--allow-mainnet]
+         [--amount COINS] [--per-address-secs N] [--daily-cap COINS]
+         [--min-balance COINS] [--state-file PATH] [--allow-mainnet]
 
-defaults: rpc-user=u, rpc-pass=p, amount=1.0, per-address-secs=86400.
+defaults: rpc-user=u, rpc-pass=p, amount=1.0, per-address-secs=86400,
+daily-cap=500 (0 disables), min-balance=1000 (0 disables).
 Testnet only (anything else needs --allow-mainnet). The wallet is funded from the consensus faucet reserve
 (internal/20): the pool's --claim-faucet tops it up from per-block
 coinbase claims, so no manual funding is needed while the reserve lasts.";
@@ -192,6 +194,10 @@ struct Limits {
     /// per address is free, so the per-address window alone bounds a
     /// single identity, not a sprayer).
     ips: HashMap<String, u64>,
+    /// UTC day index (unix seconds / 86 400) the running spend belongs to.
+    spent_day: u64,
+    /// sats dripped during `spent_day` (global daily budget; audit M4).
+    spent: u64,
 }
 
 impl Limits {
@@ -229,6 +235,8 @@ impl Limits {
                 return Ok(Self {
                     last: addresses,
                     ips,
+                    spent_day: v.get("spent_day").and_then(|s| s.as_u64()).unwrap_or(0),
+                    spent: v.get("spent").and_then(|s| s.as_u64()).unwrap_or(0),
                 });
             }
         }
@@ -236,6 +244,8 @@ impl Limits {
             .map(|m| Self {
                 last: m,
                 ips: HashMap::new(),
+                spent_day: 0,
+                spent: 0,
             })
             .map_err(|e| {
                 format!(
@@ -247,7 +257,12 @@ impl Limits {
 
     fn save(&self, path: &Path) {
         let tmp = path.with_extension("tmp");
-        let body = serde_json::json!({"addresses": self.last, "ips": self.ips});
+        let body = serde_json::json!({
+            "addresses": self.last,
+            "ips": self.ips,
+            "spent_day": self.spent_day,
+            "spent": self.spent,
+        });
         // Durability (same pattern as the pool state save): write, fsync
         // the file, rename, fsync the directory. Without the syncs a
         // crash can lose the rate limits and reopen every address.
@@ -256,10 +271,22 @@ impl Limits {
             .and_then(|text| {
                 (|| -> std::io::Result<()> {
                     use std::io::Write as _;
-                    let mut f = std::fs::File::create(&tmp)?;
+                    let mut opts = std::fs::OpenOptions::new();
+                    opts.write(true).create(true).truncate(true);
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::OpenOptionsExt as _;
+                        opts.mode(0o600);
+                    }
+                    let mut f = opts.open(&tmp)?;
                     f.write_all(&text)?;
                     f.sync_all()?;
                     drop(f);
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt as _;
+                        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+                    }
                     std::fs::rename(&tmp, path)?;
                     if let Some(dir) = path.parent() {
                         if let Ok(d) = std::fs::File::open(dir) {
@@ -305,6 +332,10 @@ struct Ctx {
     rpc: RpcClient,
     amount_sats: u64,
     period: u64,
+    /// Global daily drip budget in sats (0 = unlimited).
+    daily_cap_sats: u64,
+    /// Refuse to drip when the node wallet would fall below this (0 = off).
+    min_balance_sats: u64,
     state_file: Option<PathBuf>,
     limits: Mutex<Limits>,
 }
@@ -477,24 +508,109 @@ fn handle(mut stream: TcpStream, ctx: &Ctx) {
                 return;
             }
         }
-        let t = now();
-        let mut limits = ctx
-            .limits
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let wait_addr = limits.wait(&address, ctx.period, t);
-        let wait_ip = limits.wait_ip(&ip, ctx.period, t);
-        let wait = wait_addr.max(wait_ip);
-        if wait > 0 {
-            let body = format!(r#"{{"ok":false,"error":"rate-limited","retry_in_secs":{wait}}}"#);
-            respond(
-                &mut stream,
-                "429 Too Many Requests",
-                "application/json",
-                &body,
-            );
-            return;
+        // Reserve floor: never send the wallet below its operating floor.
+        if ctx.min_balance_sats > 0 {
+            match ctx
+                .rpc
+                .call("getbalance", serde_json::json!([]))
+                .ok()
+                .and_then(|v| v.as_f64())
+            {
+                Some(balance) => {
+                    let sats = (balance * SATS_PER_COIN as f64) as u64;
+                    if sats.saturating_sub(ctx.amount_sats) < ctx.min_balance_sats {
+                        respond(
+                            &mut stream,
+                            "503 Service Unavailable",
+                            "application/json",
+                            r#"{"ok":false,"error":"faucet reserve is below its operating floor"}"#,
+                        );
+                        return;
+                    }
+                }
+                None => {
+                    respond(
+                        &mut stream,
+                        "502 Bad Gateway",
+                        "application/json",
+                        r#"{"ok":false,"error":"cannot read the faucet wallet balance"}"#,
+                    );
+                    return;
+                }
+            }
         }
+        let t = now();
+        let day = t / 86_400;
+        // Decide and RESERVE under the lock, then send OUTSIDE it: the
+        // previous code held the limits mutex across `sendtoaddress`
+        // (security audit M4). Reserving before the send also closes the
+        // concurrent double-drip window; a failed send rolls back.
+        enum Gate {
+            Wait(u64),
+            Exhausted,
+            Reserved {
+                prev_addr: Option<u64>,
+                prev_ip: Option<u64>,
+            },
+        }
+        let gate = {
+            let mut limits = ctx
+                .limits
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let wait = limits
+                .wait(&address, ctx.period, t)
+                .max(limits.wait_ip(&ip, ctx.period, t));
+            if wait > 0 {
+                Gate::Wait(wait)
+            } else {
+                if limits.spent_day != day {
+                    limits.spent_day = day;
+                    limits.spent = 0;
+                }
+                if ctx.daily_cap_sats > 0
+                    && limits.spent.saturating_add(ctx.amount_sats) > ctx.daily_cap_sats
+                {
+                    Gate::Exhausted
+                } else {
+                    let prev_addr = limits.last.insert(address.clone(), t);
+                    let prev_ip = if ip.is_empty() {
+                        None
+                    } else {
+                        limits.ips.insert(ip.clone(), t)
+                    };
+                    limits.spent = limits.spent.saturating_add(ctx.amount_sats);
+                    if let Some(path) = &ctx.state_file {
+                        limits.save(path);
+                    }
+                    Gate::Reserved { prev_addr, prev_ip }
+                }
+            }
+        };
+        let (prev_addr, prev_ip) = match gate {
+            Gate::Wait(wait) => {
+                let body =
+                    format!(r#"{{"ok":false,"error":"rate-limited","retry_in_secs":{wait}}}"#);
+                respond(
+                    &mut stream,
+                    "429 Too Many Requests",
+                    "application/json",
+                    &body,
+                );
+                return;
+            }
+            Gate::Exhausted => {
+                let body = r#"{"ok":false,"error":"daily faucet budget exhausted"}"#;
+                respond(
+                    &mut stream,
+                    "429 Too Many Requests",
+                    "application/json",
+                    body,
+                );
+                return;
+            }
+            Gate::Reserved { prev_addr, prev_ip } => (prev_addr, prev_ip),
+        };
         // Decimal string, not f64: the node parses it exactly.
         let amount_str = coins(ctx.amount_sats);
         match ctx
@@ -502,13 +618,6 @@ fn handle(mut stream: TcpStream, ctx: &Ctx) {
             .call("sendtoaddress", serde_json::json!([address, amount_str]))
         {
             Ok(txid) => {
-                limits.last.insert(address.clone(), t);
-                if !ip.is_empty() {
-                    limits.ips.insert(ip, t);
-                }
-                if let Some(path) = &ctx.state_file {
-                    limits.save(path);
-                }
                 let txid = txid.as_str().unwrap_or("");
                 let body = serde_json::json!({
                     "ok": true,
@@ -521,6 +630,36 @@ fn handle(mut stream: TcpStream, ctx: &Ctx) {
                 respond(&mut stream, "200 OK", "application/json", &body);
             }
             Err(e) => {
+                // Roll back the reservation so a failed send does not
+                // rate-limit the user or spend the daily budget.
+                {
+                    let mut limits = ctx
+                        .limits
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    match prev_addr {
+                        Some(v) => {
+                            limits.last.insert(address.clone(), v);
+                        }
+                        None => {
+                            limits.last.remove(&address);
+                        }
+                    }
+                    if !ip.is_empty() {
+                        match prev_ip {
+                            Some(v) => {
+                                limits.ips.insert(ip, v);
+                            }
+                            None => {
+                                limits.ips.remove(&ip);
+                            }
+                        }
+                    }
+                    limits.spent = limits.spent.saturating_sub(ctx.amount_sats);
+                    if let Some(path) = &ctx.state_file {
+                        limits.save(path);
+                    }
+                }
                 let body = serde_json::json!({"ok": false, "error": format!("send failed: {e}")})
                     .to_string();
                 respond(&mut stream, "502 Bad Gateway", "application/json", &body);
@@ -548,6 +687,8 @@ fn main() -> ExitCode {
     let mut bind: Option<String> = None;
     let mut amount_sats = SATS_PER_COIN; // default 1.0
     let mut period = 86_400u64;
+    let mut daily_cap_sats = 500 * SATS_PER_COIN;
+    let mut min_balance_sats = 1000 * SATS_PER_COIN;
     let mut state_file: Option<PathBuf> = None;
     let mut allow_mainnet = false;
     let mut i = 0;
@@ -609,6 +750,32 @@ fn main() -> ExitCode {
                     eprintln!("warning: --per-address-secs 0 disables rate limiting entirely");
                 }
             }
+            "--daily-cap" => {
+                let raw = next("daily-cap").unwrap_or_else(|e| {
+                    eprintln!("error: {e}");
+                    std::process::exit(2);
+                });
+                match parse_amount_sats(&raw) {
+                    Ok(sats) => daily_cap_sats = sats,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            "--min-balance" => {
+                let raw = next("min-balance").unwrap_or_else(|e| {
+                    eprintln!("error: {e}");
+                    std::process::exit(2);
+                });
+                match parse_amount_sats(&raw) {
+                    Ok(sats) => min_balance_sats = sats,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
             "--state-file" => {
                 state_file = Some(PathBuf::from(next("state-file").unwrap_or_else(|e| {
                     eprintln!("error: {e}");
@@ -665,6 +832,8 @@ fn main() -> ExitCode {
         rpc,
         amount_sats,
         period,
+        daily_cap_sats,
+        min_balance_sats,
         state_file,
         limits: Mutex::new(limits),
     });

@@ -201,12 +201,12 @@ pub fn needs_generated_creds(user: &str, pass: &str) -> bool {
 /// handle would track a forked-away double-fork... the daemon's -daemon
 /// forks, so we run attached and let it log to its debuglogfile). RPC is
 /// pinned to loopback: a wallet-managed node must never expose its RPC
-/// port.
-pub fn build_args(datadir: &str, user: &str, pass: &str, port: u16, extra: &str) -> Vec<String> {
+/// port. Credentials come from the 0600 managed conf, never argv
+/// (security audit M-4: /proc/<pid>/cmdline is world-readable).
+pub fn build_args(datadir: &str, port: u16, extra: &str) -> Vec<String> {
     let mut args = vec![
         format!("-datadir={datadir}"),
-        format!("-rpcuser={user}"),
-        format!("-rpcpassword={pass}"),
+        format!("-conf={}", managed_conf_path(datadir).display()),
         format!("-rpcport={port}"),
         "-rpcbind=127.0.0.1".to_string(),
         "-server=1".to_string(),
@@ -220,6 +220,71 @@ pub fn build_args(datadir: &str, user: &str, pass: &str, port: u16, extra: &str)
         args.push(tok.to_string());
     }
     args
+}
+
+pub fn managed_conf_path(datadir: &str) -> std::path::PathBuf {
+    std::path::Path::new(datadir).join("wallet-managed.conf")
+}
+
+/// Write the managed node's 0600 config: our RPC credentials first (the
+/// node's parser keeps the FIRST occurrence of a key, and command-line
+/// flags override the file), then the datadir's existing chain conf so
+/// `-conf` does not silently drop the user's settings. The previous
+/// `rpcuser`/`rpcpassword` lines are skipped — the wallet's generated
+/// pair is authoritative for a managed node.
+pub fn write_managed_conf(datadir: &str, user: &str, pass: &str) -> Result<(), String> {
+    let dir = std::path::Path::new(datadir);
+    std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+    let mut body = format!("rpcuser={user}\nrpcpassword={pass}\n");
+    // The chain conf name is <SYMBOL>.conf; a datadir belongs to one chain.
+    for name in ["LUCKYLODETEST.conf", "LUCKYLODE.conf"] {
+        let p = dir.join(name);
+        if p.is_file() {
+            if let Ok(text) = std::fs::read_to_string(&p) {
+                for line in text.lines() {
+                    let key = line
+                        .split('=')
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .to_ascii_lowercase();
+                    if key == "rpcuser" || key == "rpcpassword" {
+                        continue;
+                    }
+                    body.push_str(line);
+                    body.push('\n');
+                }
+            }
+            break;
+        }
+    }
+    let path = managed_conf_path(datadir);
+    let tmp = path.with_extension("tmp");
+    {
+        use std::io::Write as _;
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.mode(0o600);
+        }
+        let mut f = opts
+            .open(&tmp)
+            .map_err(|e| format!("open {}: {e}", tmp.display()))?;
+        f.write_all(body.as_bytes())
+            .map_err(|e| format!("write {}: {e}", tmp.display()))?;
+        f.sync_all()
+            .map_err(|e| format!("fsync {}: {e}", tmp.display()))?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("chmod {}: {e}", tmp.display()))?;
+    }
+    std::fs::rename(&tmp, &path).map_err(|e| format!("rename {}: {e}", path.display()))?;
+    Ok(())
 }
 
 /// Spawn the managed node. Returns the child on successful spawn (RPC
@@ -395,13 +460,48 @@ mod tests {
 
     #[test]
     fn args_force_foreground_server_loopback() {
-        let a = build_args("/tmp/d", "u", "p", 1234, "-testnet -daemon -mint");
+        let a = build_args("/tmp/d", 1234, "-testnet -daemon -mint");
         assert!(a.contains(&"-server=1".to_string()));
         assert!(a.contains(&"-daemon=0".to_string()));
         assert!(a.contains(&"-rpcbind=127.0.0.1".to_string()));
         assert!(!a.iter().any(|x| x == "-daemon"));
         assert!(a.contains(&"-mint".to_string()));
         assert!(a.contains(&"-rpcport=1234".to_string()));
+        // M-4: no credential ever rides argv (world-readable cmdline).
+        assert!(!a.iter().any(|x| x.starts_with("-rpcpassword")));
+        assert!(a.iter().any(|x| x.starts_with("-conf=")));
+    }
+
+    /// The managed conf carries the credentials at 0600 and keeps the
+    /// datadir's chain settings; argv must never contain the password
+    /// (security audit M-4).
+    #[test]
+    fn managed_conf_is_private_and_keeps_chain_settings() {
+        let dir = std::env::temp_dir().join(format!("lk-wmconf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        std::fs::write(
+            dir.join("LUCKYLODETEST.conf"),
+            "rpcuser=olduser\nrpcpassword=oldpass\nport=19999\n",
+        )
+        .expect("seed");
+        let d = dir.to_str().expect("utf8");
+        write_managed_conf(d, "u2", "s3cret").expect("conf");
+        let body = std::fs::read_to_string(managed_conf_path(d)).expect("read");
+        assert!(body.starts_with("rpcuser=u2\nrpcpassword=s3cret\n"));
+        assert!(body.contains("port=19999"));
+        assert!(!body.contains("oldpass"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(managed_conf_path(d))
+                .expect("stat")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Full lifecycle against a real luckyd: spawn → RPC up → stop →
@@ -430,7 +530,8 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("tmpdir");
         let dir_s = dir.to_str().expect("tmpdir utf8").to_string();
         let port = 45553u16;
-        let args = build_args(&dir_s, "u", "p", port, "-regtest");
+        write_managed_conf(&dir_s, "u", "p").expect("managed conf");
+        let args = build_args(&dir_s, port, "-regtest");
         let mut child = spawn(&luckyd, &args).expect("spawn luckyd");
         let rpc =
             lm_stratum::rpc::RpcClient::from_url(&format!("http://127.0.0.1:{port}"), "u", "p")

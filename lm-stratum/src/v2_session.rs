@@ -50,6 +50,12 @@ pub const NOISE_ENCRYPTED_HEADER_LEN: usize = NOISE_HEADER_LEN + MAC_LEN;
 pub const MAX_PLAINTEXT_CHUNK: usize = 65519;
 /// Largest ciphertext block (the Noise protocol message limit).
 pub const MAX_CIPHERTEXT_CHUNK: usize = 65535;
+/// Inbound frame cap for this implementation. The protocol allows up to
+/// [`MAX_FRAME_LEN`] (1 MiB), but every message a Lucky pool/miner sends is
+/// tiny (headers/targets/submits); refusing multi-hundred-KiB inbound
+/// frames removes the per-socket memory amplification a hostile peer
+/// could use (security audit M1).
+pub const MAX_INBOUND_PAYLOAD: usize = 256 * 1024;
 
 /// Ciphertext length for a plaintext payload length (spec §4.6):
 /// 65519-byte plaintext blocks become 65535-byte ciphertexts, and a trailing
@@ -274,6 +280,14 @@ pub struct V2Session<S: Read + Write> {
     stream: S,
     encryptor: NoiseEncryptor,
     decryptor: NoiseDecryptor,
+    /// Bytes already read from the socket but not yet consumed as a
+    /// complete frame. Preserved across a read timeout (security audit
+    /// M1: `read_exact` used to discard a partially delivered frame).
+    rx: Vec<u8>,
+    /// A decrypted header whose payload is still incomplete. The Noise
+    /// decryptor advances per block, so the header must not be decrypted
+    /// twice.
+    pending: Option<(u16, u8, usize)>,
 }
 
 impl<S: Read + Write> V2Session<S> {
@@ -311,6 +325,8 @@ impl<S: Read + Write> V2Session<S> {
             stream,
             encryptor,
             decryptor,
+            rx: Vec::new(),
+            pending: None,
         })
     }
 
@@ -340,6 +356,8 @@ impl<S: Read + Write> V2Session<S> {
             stream,
             encryptor,
             decryptor,
+            rx: Vec::new(),
+            pending: None,
         })
     }
 
@@ -372,22 +390,62 @@ impl<S: Read + Write> V2Session<S> {
         Ok(())
     }
 
+    /// Read until at least `n` bytes are buffered. A short read timeout is
+    /// reported as [`SessionError::Io`] with the bytes retained in the
+    /// pending buffer, so the caller can retry on its next tick.
+    fn fill_to(&mut self, n: usize) -> Result<(), SessionError> {
+        while self.rx.len() < n {
+            let mut chunk = [0u8; 8192];
+            match self.stream.read(&mut chunk) {
+                Ok(0) => {
+                    return Err(SessionError::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "peer closed",
+                    )))
+                }
+                Ok(k) => self.rx.extend_from_slice(&chunk[..k]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(SessionError::Io(e)),
+            }
+        }
+        Ok(())
+    }
+
     /// Receive one V2 frame, blocking until it has fully arrived.
+    ///
+    /// Partial frames survive a read timeout (security audit M1): the bytes
+    /// are buffered and an already-decrypted header is kept, because the
+    /// Noise decryptor nonce advances per block.
     ///
     /// # Errors
     /// [`SessionError::Decrypt`] on a tampered block,
     /// [`SessionError::Frame`] on a malformed frame, [`SessionError::Io`] on
-    /// stream failures.
+    /// stream failures/timeouts.
     pub fn recv(&mut self) -> Result<Frame, SessionError> {
-        let mut header = vec![0u8; NOISE_ENCRYPTED_HEADER_LEN];
-        self.stream.read_exact(&mut header)?;
-        self.decryptor
-            .decrypt(&mut header)
-            .map_err(|_| SessionError::Decrypt)?;
-        header.truncate(NOISE_HEADER_LEN);
-        let (extension_type, msg_type, plaintext_len) = Frame::parse_header(&header)?;
-        let mut buf = vec![0u8; ciphertext_len(plaintext_len)];
-        self.stream.read_exact(&mut buf)?;
+        let (extension_type, msg_type, plaintext_len) = match self.pending.take() {
+            Some(p) => p,
+            None => {
+                self.fill_to(NOISE_ENCRYPTED_HEADER_LEN)?;
+                let mut header: Vec<u8> = self.rx.drain(..NOISE_ENCRYPTED_HEADER_LEN).collect();
+                self.decryptor
+                    .decrypt(&mut header)
+                    .map_err(|_| SessionError::Decrypt)?;
+                header.truncate(NOISE_HEADER_LEN);
+                let (extension_type, msg_type, plaintext_len) = Frame::parse_header(&header)?;
+                if plaintext_len > MAX_INBOUND_PAYLOAD {
+                    return Err(SessionError::Frame(FrameError::PayloadTooLarge(
+                        plaintext_len,
+                    )));
+                }
+                (extension_type, msg_type, plaintext_len)
+            }
+        };
+        let want = ciphertext_len(plaintext_len);
+        if let Err(e) = self.fill_to(want) {
+            self.pending = Some((extension_type, msg_type, plaintext_len));
+            return Err(e);
+        }
+        let buf: Vec<u8> = self.rx.drain(..want).collect();
         let mut payload = Vec::with_capacity(plaintext_len);
         let mut offset = 0;
         while offset < buf.len() {

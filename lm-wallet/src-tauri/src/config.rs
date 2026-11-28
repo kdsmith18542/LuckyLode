@@ -125,6 +125,26 @@ impl Config {
         // If the keyring is unavailable the password stays in the file
         // (0600) — never block a connection on it.
         let mut for_disk = self.clone();
+        // Never destroy a stored credential with an unresolved (empty)
+        // in-memory password (security audit M-2): a locked keyring makes
+        // `load` resolve the sentinel to empty, and the next save used to
+        // write that empty value to disk permanently. Preserve whatever
+        // the file already holds in that case.
+        if for_disk.rpc_pass.is_empty() {
+            let existing = std::fs::read_to_string(path)
+                .ok()
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                .and_then(|v| {
+                    v.get("rpc_pass")
+                        .and_then(|p| p.as_str())
+                        .map(str::to_string)
+                });
+            if let Some(prev) = existing {
+                if !prev.is_empty() {
+                    for_disk.rpc_pass = prev;
+                }
+            }
+        }
         let placeholder = for_disk.rpc_user == crate::node_proc::PLACEHOLDER_USER
             && for_disk.rpc_pass == crate::node_proc::PLACEHOLDER_PASS;
         if !placeholder && !for_disk.rpc_pass.is_empty() && for_disk.rpc_pass != KEYRING_SENTINEL {
@@ -165,6 +185,11 @@ impl Config {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
                 .map_err(|e| format!("chmod {}: {e}", path.display()))?;
+            // App dir 0700: it also holds wallet.enc and txmeta.json
+            // (security audit M-14).
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+            }
         }
         Ok(())
     }
@@ -207,6 +232,32 @@ mod tests {
         let on_disk: Config =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(on_disk.rpc_pass, "p");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An unresolved (locked-keyring) password must not overwrite the
+    /// sentinel already on disk: the credential stays in the keyring and
+    /// a later unlock loads it again (security audit M-2).
+    #[test]
+    fn empty_password_preserves_the_existing_sentinel() {
+        let dir = std::env::temp_dir().join(format!("lk-cfgsentinel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let path = dir.join("config.json");
+        let mut raw = serde_json::to_value(Config::default()).expect("json");
+        raw["rpc_pass"] = serde_json::json!("@keyring");
+        std::fs::write(&path, raw.to_string()).expect("seed");
+        // An unresolved (empty) in-memory password, exactly what a locked
+        // keyring produces at load time.
+        let cfg = Config {
+            rpc_pass: String::new(),
+            notifications: false,
+            ..Config::default()
+        };
+        cfg.save(&path).expect("save");
+        let on_disk: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(on_disk["rpc_pass"], "@keyring");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

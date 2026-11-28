@@ -727,6 +727,17 @@ fn apply_block_found<P: TemplateProvider + 'static>(
 /// appending while the peer streams without a newline, so the tick-level
 /// cap alone can be bypassed. Cap inside the fill_buf loop so no single
 /// call can grow `line` past `cap`.
+/// Truncate to at most `n` characters without splitting a UTF-8
+/// sequence (`String::truncate` panics on a non-boundary byte index;
+/// security audit M9 — a remote subscribe/vendor string must not panic
+/// a connection thread).
+fn truncate_chars(s: &mut String, n: usize) {
+    if s.chars().count() > n {
+        let end = s.char_indices().nth(n).map(|(i, _)| i).unwrap_or(s.len());
+        s.truncate(end);
+    }
+}
+
 fn read_line_capped<R: BufRead>(
     r: &mut R,
     line: &mut String,
@@ -888,7 +899,7 @@ fn handle_conn<P: TemplateProvider + 'static>(
                     // the dashboard verbatim — cap like worker names (the
                     // dashboard escapes them, this bounds stored state).
                     let mut a = a.to_string();
-                    a.truncate(MAX_WORKER_NAME_LEN);
+                    truncate_chars(&mut a, MAX_WORKER_NAME_LEN);
                     agent = a;
                 }
                 let _ = writeln!(
@@ -1187,6 +1198,9 @@ fn handle_v2_conn<P: TemplateProvider + 'static>(
 ) {
     let _ = stream.set_nodelay(true);
     eprintln!("pool(v2): connection from {:?}", stream.peer_addr());
+    // Pre-auth bound: a socket that never opens a channel is dropped
+    // (security audit M1; mirrors V1's AUTH_DEADLINE_SECS).
+    let connected_at = std::time::Instant::now();
     // Handshake bound: a port scan that connects and says nothing must not
     // park a thread forever.
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
@@ -1232,6 +1246,7 @@ fn handle_v2_conn<P: TemplateProvider + 'static>(
     // job ids are unique per connection through the shared counter.
     let mut registry = JobRegistry::new(16);
     let mut channels: HashMap<u32, V2Channel> = HashMap::new();
+    let mut last_msg = std::time::Instant::now();
 
     loop {
         if shared.shutdown.load(Ordering::Relaxed) {
@@ -1252,10 +1267,19 @@ fn handle_v2_conn<P: TemplateProvider + 'static>(
                 if e.kind() == std::io::ErrorKind::WouldBlock
                     || e.kind() == std::io::ErrorKind::TimedOut =>
             {
-                continue
+                // Deadlines: no channel within the auth window = free the
+                // thread; silence past the idle window = dead peer.
+                if channels.is_empty() && connected_at.elapsed().as_secs() > AUTH_DEADLINE_SECS {
+                    break;
+                }
+                if last_msg.elapsed().as_secs() > IDLE_DEADLINE_SECS {
+                    break;
+                }
+                continue;
             }
             Err(_) => break,
         };
+        last_msg = std::time::Instant::now();
         match frame.msg_type {
             MSG_OPEN_STANDARD_MINING_CHANNEL => {
                 let open = match from_frame::<OpenStandardMiningChannel>(&frame) {
@@ -1292,7 +1316,7 @@ fn handle_v2_conn<P: TemplateProvider + 'static>(
                 }
                 let miner_id = open.user_identity.clone();
                 let mut agent = format!("v2 {} {}", setup.vendor, setup.hardware_version);
-                agent.truncate(MAX_WORKER_NAME_LEN);
+                truncate_chars(&mut agent, MAX_WORKER_NAME_LEN);
                 shared
                     .workers
                     .lock()

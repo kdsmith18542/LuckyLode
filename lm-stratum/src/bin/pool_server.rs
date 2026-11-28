@@ -671,26 +671,43 @@ fn cached_stats_json<P: TemplateProvider + 'static>(
         }
     }
     // Node fields refresh on their own (slower) TTL: a burst of polls
-    // reuses one getjackpotinfo/getmininginfo pair.
-    let (jackpot, mining) = {
+    // reuses one getjackpotinfo/getmininginfo pair. The RPCs run with NO
+    // cache lock held (security audit M2): a node timeout used to
+    // serialize every dashboard request behind the mutex.
+    let fresh = {
+        let cache = ctx
+            .stats_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        cache.node_fresh(now)
+    };
+    let (jackpot, mining) = if fresh {
+        let cache = ctx
+            .stats_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (cache.jackpot.clone(), cache.mining.clone())
+    } else {
+        let mut jackpot = None;
+        let mut mining = None;
+        if let Some((addr, user, pass)) = node {
+            let rpc = RpcClient::new(addr, user, pass);
+            if let Ok(v) = rpc.call("getjackpotinfo", serde_json::json!([])) {
+                jackpot = Some(v);
+            }
+            if let Ok(v) = rpc.call("getmininginfo", serde_json::json!([])) {
+                mining = Some(v);
+            }
+        }
         let mut cache = ctx
             .stats_cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !cache.node_fresh(now) {
-            cache.jackpot = None;
-            cache.mining = None;
-            if let Some((addr, user, pass)) = node {
-                let rpc = RpcClient::new(addr, user, pass);
-                if let Ok(v) = rpc.call("getjackpotinfo", serde_json::json!([])) {
-                    cache.jackpot = Some(v);
-                }
-                if let Ok(v) = rpc.call("getmininginfo", serde_json::json!([])) {
-                    cache.mining = Some(v);
-                }
-            }
-            cache.node_at = now;
-        }
+        // Another thread may have refreshed while we were polling;
+        // either result is an equivalent recent snapshot.
+        cache.jackpot = jackpot;
+        cache.mining = mining;
+        cache.node_at = now;
         (cache.jackpot.clone(), cache.mining.clone())
     };
     let boards = cached_boards(server, ctx);
@@ -1208,7 +1225,7 @@ fn http_reply<P: TemplateProvider + 'static>(
     };
     write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{resp}",
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\nConnection: close\r\n\r\n{resp}",
         resp.len()
     )?;
     stream.flush()
@@ -1777,10 +1794,25 @@ fn save_state<P: TemplateProvider + 'static>(server: &RunningServer<P>, path: &P
     // Durability: write → fsync file → rename → fsync dir.
     // Without the syncs a power loss can leave a truncated/empty state
     // file after a "successful" rename.
-    let result = std::fs::File::create(&tmp).and_then(|mut f| {
-        use std::io::Write;
+    // 0600: the file carries addresses and balances (audit L12).
+    let result = (|| -> std::io::Result<()> {
+        use std::io::Write as _;
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp)?;
         f.write_all(&bytes)?;
         f.sync_all()?;
+        drop(f);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+        }
         std::fs::rename(&tmp, path)?;
         if let Some(dir) = path.parent() {
             if let Ok(d) = std::fs::File::open(dir) {
@@ -1788,7 +1820,7 @@ fn save_state<P: TemplateProvider + 'static>(server: &RunningServer<P>, path: &P
             }
         }
         Ok(())
-    });
+    })();
     if let Err(e) = result {
         eprintln!("warning: cannot write state file {}: {e}", path.display());
     }
@@ -2058,12 +2090,17 @@ fn parse_target(s: &str, flag: &str) -> Result<[u8; 32], String> {
         return Ok([0xffu8; 32]);
     }
     if s.len() != 64 {
-        return Err(format!("--{flag} expects 64 hex chars or 'max', got '{s}'"));
+        // Never echo the value: this parser also handles the V2
+        // authority SECRET (security audit L1).
+        return Err(format!(
+            "--{flag} expects 64 hex chars or 'max' (got {} chars)",
+            s.len()
+        ));
     }
     let mut t = [0u8; 32];
     for i in 0..32 {
         t[i] = u8::from_str_radix(&s[2 * i..2 * i + 2], 16)
-            .map_err(|_| format!("--{flag} expects hex, got '{s}'"))?;
+            .map_err(|_| format!("--{flag} expects hex chars"))?;
     }
     Ok(t)
 }

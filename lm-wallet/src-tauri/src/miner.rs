@@ -1009,13 +1009,19 @@ lucky-coinbase-maturity=1\n";
         let seed = [9u8; 64];
         let net = lm_keys::chain::Network::Regtest;
         let addr = crate::wallet::current_receive(&seed, net, 0).expect("addr");
-        let args = crate::node_proc::build_args(
-            dir.to_str().expect("dir"),
-            "solouser",
-            "solopass0123456789abcdef",
-            60451,
-            &format!("-regtest -mineraddress={addr} -minetolocalwallet=0"),
-        );
+        let args = {
+            crate::node_proc::write_managed_conf(
+                dir.to_str().expect("dir"),
+                "solouser",
+                "solopass0123456789abcdef",
+            )
+            .expect("managed conf");
+            crate::node_proc::build_args(
+                dir.to_str().expect("dir"),
+                60451,
+                &format!("-regtest -mineraddress={addr} -minetolocalwallet=0"),
+            )
+        };
         let child = crate::node_proc::spawn(&bin, &args).expect("spawn node");
         let guard = Guard {
             child: Some(child),

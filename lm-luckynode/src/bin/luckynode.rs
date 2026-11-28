@@ -340,10 +340,24 @@ fn main() {
         // must never leave a truncated file that reads back as "no
         // pending commitment".
         let tmp = format!("{path}.tmp");
-        let result = std::fs::File::create(&tmp).and_then(|mut f| {
-            use std::io::Write;
+        let result = (|| -> std::io::Result<()> {
+            use std::io::Write as _;
+            let mut opts = std::fs::OpenOptions::new();
+            opts.write(true).create(true).truncate(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt as _;
+                opts.mode(0o600);
+            }
+            let mut f = opts.open(&tmp)?;
             f.write_all(&bytes)?;
             f.sync_all()?;
+            drop(f);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+            }
             std::fs::rename(&tmp, path)?;
             if let Some(dir) = std::path::Path::new(path).parent() {
                 if let Ok(d) = std::fs::File::open(dir) {
@@ -351,7 +365,7 @@ fn main() {
                 }
             }
             Ok(())
-        });
+        })();
         if let Err(e) = result {
             eprintln!("luckynode: state file write failed: {e}");
         }
