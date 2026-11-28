@@ -1,0 +1,6 @@
+[advisories]
+# libsqlite3-sys 0.30.1 bundles SQLite < 3.54 (CVE-2026-119375). The
+# explorer opens only its own database/WAL pair; the attack needs a
+# crafted DB+WAL written by a less-trusted party. Tracking the real fix
+# (rusqlite 0.41 / libsqlite3-sys 0.39, MSRV 1.89) separately.
+ignore = ["RUSTSEC-2026-0459"]
