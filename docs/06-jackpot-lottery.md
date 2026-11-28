@@ -228,8 +228,14 @@ controller). Registering `ln-<yourname>@` **is** registration:
   are the entry cost (the pool-era refundable bond is retired at the
   consensus level — a refundable escrow would need new chainstate for
   no integrity gain; name fees are real, non-refundable cost).
-- **Eligibility at a boundary:** namespace identities whose latest
-  update is within the liveness window, sorted by identity ID.
+- **Eligibility at a boundary:** namespace identities with an identity
+  output in one of the last `epoch` blocks of the branch being
+  validated (registration, update or heartbeat — liveness and
+  enumeration are the same scan) whose identity is live and unrevoked
+  at the boundary, sorted by identity ID. The scan is branch-local,
+  capped at 10,000 entrants, and does not consult the address index:
+  a reorg cannot leak entrants from a competing branch, and cheap
+  pay-to-identity outputs outside the window cannot inflate the set.
 
 ### 6.7.3 The draw (pre-committed, per epoch)
 
@@ -296,6 +302,11 @@ controller). Registering `ln-<yourname>@` **is** registration:
   register/heartbeat/notarize routes retire (draws are self-verifying
   from chain state — notarization remains optional spectator
   evidence).
+- **Entrant enumeration is branch-local (2026-11-28):** the draw scans
+  the trailing epoch of the branch under validation for identity
+  outputs instead of the address index (a cross-branch union), and
+  fails closed — an unreadable block or more than 10,000 entrants
+  produces no draw and no cached result rather than a partial one.
 - **Pool consumer shipped (unit 3a):** the reference pool splices the
   node's exact `prizedraw` remaining to the winner's script (dedicated
   output, same collision skip as the internal miner), records claims
