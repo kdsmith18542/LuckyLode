@@ -155,7 +155,13 @@ mod tests {
     fn balance_aware_budget_matches_the_cpp_kat() {
         // Seed + 2% balance + 10% inflow, capped at balance.
         assert_eq!(
-            budget_with_balance(0, PRIZE_SEED, PRIZE_SLICE_BPS, PRIZE_SEED, PRIZE_BALANCE_BPS),
+            budget_with_balance(
+                0,
+                PRIZE_SEED,
+                PRIZE_SLICE_BPS,
+                PRIZE_SEED,
+                PRIZE_BALANCE_BPS
+            ),
             2_100_000_000
         );
         assert_eq!(
