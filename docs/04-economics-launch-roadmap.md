@@ -21,36 +21,43 @@
     schedule exactly**, so the ramp and halvings are exercised before
     mainnet.
 - **Jackpot + Lucky Pot funding** (§3.2, doc 06): a 5% per-block levy,
-  split **4% jackpot reserve / 1% Lucky Pot**; jackpots pay the finder up
-  to `5×R`, pot draws pay tiered splashes (10/25/50%, pity-timer floor);
-  jackpot-reserve overflow feeds the prize fund, pot overflow burns.
-  The game layer never mints — it redistributes the existing levy. At
-  the 50/50 target the jackpot's expected payout is ~2.5% of R, so the
-  structural overflow into the prize fund is ~1.5% of R (the full 4%
-  is the 8,000-seed startup phase); the Draw pays it to stakers under
-  the rev-1.4 budget `10% of trailing inflow + 2% of the fund balance
-  + 1 LKYL/epoch`, which stabilizes the fund at ~45 epochs of inflow
-  instead of letting it accumulate without bound.
+  split **4% jackpot reserve / 1% Lucky Pot**; jackpots pay the PoW finder
+  up to `5×R`, pot draws pay PoW finders tiered splashes (10/25/50%,
+  pity-timer floor); jackpot-reserve overflow feeds the prize fund, pot
+  overflow burns. The game layer never mints — it redistributes the
+  existing levy. At the 50/50 target the jackpot's expected payout is
+  ~2.5% of R, so the structural overflow into the prize fund is ~1.5%
+  of R (the full 4% is the 8,000-seed startup phase); the Draw pays it
+  to `ln-*` identity
+  holders under the rev-1.4 budget
+  `min(10% of trailing-epoch inflow + 2% of the fund balance + 1 LKYL,
+  fund balance)`, which stabilizes the fund at ~45 epochs of inflow
+  instead of letting it accumulate without bound. Activation is genesis
+  on mainnet/regtest and testnet h1,200 (epoch 400); earlier epochs
+  replay the legacy inflow-only formula, and every node must upgrade
+  before h1,200.
 - **Luckynodes** (docs/11 §11.6, doc 06 §6.7): on-chain `ln-*`
   identities whose heartbeats enter the consensus Luckynode Draw, paid
   from the prize fund — **never from inflation** and never through pool
-  custody — so the emission schedule funds only PoW miners and PoS
-  stakers.
+  custody — so the 95% miner/staker payout is untouched; the Draw spends
+  the 4% jackpot-levy overflow (redistribution, not new issuance).
 - Fees: minimal anti-spam floor; no fee burns at launch (keep the economy
   legible while small).
 
 ## 4.2 Dev funding that doesn't break fair-launch trust
 
 TRTL died partly of volunteer burnout. **Policy LOCKED 2026-10-13** (the
-least-evil transparent mix; implementation pending before mainnet):
+least-evil transparent mix; implemented in the reference software, with
+the destination addresses still a pre-mainnet decision):
 
 1. **Reference-miner dev fee 1%** (XMRig-norm): visible in logs,
    opt-out-able with a nag — transparency over coercion.
-2. **Reference-pool fee slice 0.5pp** to a published multisig address,
-   dashboard-traceable coin-for-coin.
+2. **Reference-pool fee slice 0.5pp** to a project multisig address
+   (keyholders and address are a pre-mainnet decision; the code default
+   is 0 until then), dashboard-traceable coin-for-coin.
 3. **Treasury block share: OFF by default** (≤5%, governance-capped,
    sunsets unless renewed by community vote) — only if 1+2 underfund.
-4. **Seed capital, not premine** (internal/20): the faucet (100,000
+4. **Seed capital, not premine:** the faucet (100,000
    testnet) and the dev fund (50,000 testnet) start as consensus
    balances at genesis and pay out only through capped per-block
    coinbase claims to pinned addresses (faucet: any block; dev: every
@@ -80,19 +87,19 @@ anyone else could play.
 
 ## 4.3 Launch sequence (fairness is the marketing)
 
-1. **Public testnet** (4–8 weeks):/resettable, faucet, competitions to
+1. **Public testnet** (4–8 weeks): resettable chain, faucet, competitions to
    break things, published post-mortems. No real value.
 2. **Fair-launch countdown**: binaries + pools + guides published ≥2 weeks
    before block 1; genesis timestamp public; no friends-and-family head start.
-3. **Rebrand checklist (must clear before countdown):** name/ticker/domain/
-   socials secured + collision-searched; address version bytes and network
-   magic distinct from Verus (cross-chain safety) — **done 2026-10-13**
-   (prefixes 111/196, magic `LucT`, `LUCKYLODETEST`); user-facing string
-   purge — **node/miner/pool done 2026-10-13; feature names done
-   2026-10-14** (VerusID → LuckyID, doc 13); upstream license/copyright
-   attribution in code + NOTICE file — **done**; genesis message written —
-   **done** (mainnet pin + testnet's own genesis); name-the-algo contest
-   concluded (doc 02 §2.2) — **done 2026-10-14** (**LuckyHash**, docs/13).
+   - **Rebrand checklist (must clear before countdown):** name/ticker/domain/
+     socials secured + collision-searched; address version bytes and network
+     magic distinct from Verus (cross-chain safety) — **done 2026-10-13**
+     (prefixes 111/196, magic `LucT`, `LUCKYLODETEST`); user-facing string
+     purge — **node/miner/pool done 2026-10-13; feature names done
+     2026-10-14** (VerusID → LuckyID, doc 13); upstream license/copyright
+     attribution in code + NOTICE file — **done**; genesis message written —
+     **done** (mainnet pin + testnet's own genesis); name-the-algo contest
+     concluded (doc 02 §2.2) — **done 2026-10-14** (**LuckyHash**, docs/13).
 3. **Launch day = event**: live leaderboards, first-jackpot watch party,
    division signups open. Treat genesis like a game launch, not a deploy.
 4. **Season 1 starts at block N** (e.g. 1 month in): divisions, streaks,

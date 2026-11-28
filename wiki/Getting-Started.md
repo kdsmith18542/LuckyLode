@@ -3,7 +3,9 @@
 1. **Build the wallet** from
    [the repository](https://github.com/kdsmith18542/LuckyLode)
    (`lm-wallet/README.md` has the Linux build/install steps), or make an
-   address with your own node: `luckyd -testnet getnewaddress`.
+   address with your own node: `luckyd -testnet getnewaddress`. CLI users
+   can download the v0.2.0 `lm-miner` binary from
+   [Releases](https://github.com/kdsmith18542/LuckyLode/releases).
 2. **Copy a receive address** from the wallet (Receive tab).
 3. **Get play money** from the [Faucet](Faucet) (10 tLKYL per address
    per day), or skip straight to mining — mining needs no starting

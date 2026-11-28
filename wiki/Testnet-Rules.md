@@ -10,5 +10,6 @@
    the public pool or solo (see [Pool Mining](Pool-Mining)).
 6. Faucet abuse (drip farming across generated addresses) just burns
    the shared reserve faster for everyone. Don't.
-7. Consensus rules are frozen for the testnet run; game tuning
-   (divisors, cadence) is announced before it changes.
+7. Consensus rules are frozen between announced resets; game tuning
+   (divisors, cadence, budget formula) is announced before it changes.
+   The rev 1.4 Draw budget activates at h1,200.

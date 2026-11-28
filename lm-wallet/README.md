@@ -81,6 +81,15 @@ webkit/gtk; needs `libfuse2`).
   custom setups — `http://`, `https://`, and URL path prefixes are all
   supported.
 - Pool API: `https://luckylode.cc/pool`.
+- **Node requirement:** self-custody balances are read from the node's
+  address index, so the node must run with `-addressindex=1` (the Lucky
+  Lode fork defaults it on; an upstream/custom node may need it
+  explicitly).
+- **RPC credential storage:** the password lives in the OS keyring when
+  the Secret Service backend is available and unlocked; if the keyring is
+  locked or missing, the app falls back to plaintext `config.json`
+  (mode 0600) and Settings flags `creds_missing`. Unlock the login
+  keyring before starting a managed node.
 - Luckynode identities are on-chain `ln-` names (doc 06 §6.7) — no local
   key files; registration and heartbeats are node transactions driven
   from the Luckynodes tab or the standalone `luckynode` daemon.
@@ -93,8 +102,10 @@ address book + receive QR**), **embedded miner** (Miner tab:
 CPU/OpenCL — GPU device picker, batch (MiB VRAM), NVIDIA power limit,
 duty + temperature guard, live hashrate/shares/temp/power/log — same
 engine as the reference `lm-miner`; live-verified at ~21 kH/s on a GTX
-1080 with accepted shares), solo mining against the wallet's own node,
-luckynode registration + heartbeat service, Rewards (emission, next
+1080 with accepted shares), solo mining against the wallet's own node
+(solo mode currently stops after it finds a block; restart it from the
+Miner tab — a known UX item, not a fault), luckynode registration +
+heartbeat service, Rewards (emission, next
 block draw, jackpot/pot/prize fund), Settings with dark/light themes,
 OS notifications, FAQ, and OS-keyring credential storage. Packaged: deb
 + AppImage (click-to-run verified).

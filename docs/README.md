@@ -15,7 +15,7 @@ everything else is the reasoning behind it.
 | [`03`](03-fun-and-retention.md) | The excitement layer: jackpot blocks, divisions, streaks, seasons, badges — the core differentiator |
 | [`04`](04-economics-launch-roadmap.md) | Emission, dev funding without breaking fair-launch trust, launch sequence, roadmap, risks |
 | [`05`](05-pow-algorithm.md) | **LuckyHash v1** — the PoW spec, frozen with test vectors, difficulty rules, and mainnet gates |
-| [`06`](06-jackpot-lottery.md) | Jackpot blocks, the Lucky Pot, draw rules, funding conservation |
+| [`06`](06-jackpot-lottery.md) | Jackpot blocks, the Lucky Pot, the Prize Fund + Luckynode Draw, funding conservation |
 | [`07`](07-android-miner.md) | Android app and the frozen thermal/power scheduler policy |
 | [`09`](09-gpu-posture.md) | GPU policy: the 10x tripwire, tuning levers, measurement cadence |
 | [`11`](11-transactions-and-staking.md) | Transaction posture, why classic masternodes are redundant, PoS extensions |

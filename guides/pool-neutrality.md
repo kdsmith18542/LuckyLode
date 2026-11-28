@@ -9,7 +9,7 @@ to point — and constrains it in writing so it can never become an empire
 
 1. Day-one onboarding — a good pool must exist before third parties build one.
 2. The reference pool in production is the fun layer's best-integrated home
-   (divisions, streaks, draws are pool-side).
+   (divisions, streaks, and the pool-side view of consensus draw claims).
 3. It realizes the dev-funding leg (doc 04 §4.2): the reference-pool fee
    slice, dashboard-traceable coin-for-coin.
 
@@ -32,8 +32,10 @@ to point — and constrains it in writing so it can never become an empire
    every pool recommendation, forever. The official pool does **not** count
    toward the ≥3-independent-pools success criterion — the target is ≥4
    pools total.
-6. **Project-multisig fee custody.** Fee collection is project-multisig
-   (doc 04 §4.2), with a documented hot-wallet float policy.
+6. **Project-multisig fee custody (pre-mainnet).** Fee collection is
+   project-multisig once keyholders are chosen (doc 04 §4.2); testnet runs
+   with the fee default at 0, and the hot-wallet float policy is published
+   before launch.
 7. **Public post-mortems.** Uptime + DDoS plan before Season 1; every
    incident gets a public write-up (testnet discipline first).
 

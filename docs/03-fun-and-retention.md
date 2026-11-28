@@ -5,7 +5,7 @@ This doc designs mining as a **game with seasons, divisions, streaks, and
 jackpots** — most of it *without* consensus changes (pool-side + sidecar),
 so it ships fast and iterates faster.
 
-> **Update 2026-10-17 (owner-directed):** the first-party casino that was
+> **Update 2026-10-17:** the first-party casino that was
 > briefly specified in doc 14 is **withdrawn** — tech-debt and risk outweigh
 > the upside, and the crate/deployment are removed. The "no-wager" posture of
 > this doc stands absolute again: the excitement layer is mining divisions,
@@ -32,16 +32,18 @@ Every PoW block is a deterministic lottery ticket fixed before the find:
 PoW *is* the ticket, so a pool can advertise the exact bonus before it
 commits a coinbase.
 
-> **Full frozen spec: [doc 06](06-jackpot-lottery.md) rev 1.2.** Summary:
-> jackpot iff `draw < 2²⁵⁶/100` (~1%); 5% per-block levy split 4% jackpot
-> reserve / 1% Lucky Pot; jackpot pays base + up to `5×R` bonus
-> (expectation-neutral, reserve-capped); pot splash `draw < 2²⁵⁶/1000`
-> with tiered draws (10/25/50%) and a 4,320-block pity timer; pot
-> cap-overflow burns, reserve overflow feeds the consensus prize fund
-> (§3.3); **PoW-finder-only** — PoS blocks never claim (stakers get the
-> Luckynode Draw instead, doc 06 §6.7 — consensus since rev 1.3, no
-> pool required); pools split progressively
-> (sqrt-weight, 25% cap, PPLNS window), solo miners keep everything.
+> **Full frozen spec: [doc 06](06-jackpot-lottery.md) rev 1.4.** Summary:
+> jackpot iff `draw < 2²⁵⁶/100` (~1% of PoW heights); 5% per-block levy
+> split 4% jackpot reserve / 1% Lucky Pot; jackpot pays base + up to
+> `5×R` bonus (levy-funded; the ~1.5% cap overflow funds the Prize Fund,
+> while the 8,000-seed startup phase passes the full 4%; reserve-capped);
+> pot splash `draw < 2²⁵⁶/1000` with tiered draws (10/25/50%) and a
+> 4,320-block pity timer; pot cap-overflow burns, reserve overflow feeds
+> the consensus prize fund (§3.3); **PoW-finder-only** — PoS blocks never
+> claim (stakers get the Luckynode Draw instead, doc 06 §6.7 — consensus
+> since rev 1.3, budget rev 1.4, no pool required); pools split
+> progressively (sqrt-weight, 25% cap, PPLNS window), solo miners keep
+> everything.
 > Pool dashboards celebrate draws loudly — spectacle is specified in
 > doc 06 §6.4.
 

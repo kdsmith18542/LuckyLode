@@ -56,7 +56,7 @@ instructions are in that repository's README; the consensus gates run
 without a full build:
 
 ```sh
-cd LuckyLode-node && ./src/lucky_kat.sh
+cd LuckyLode-node && ./src/crypto/lucky_kat.sh
 ```
 
 `SODIUM_INC`/`BOOST_INC`-style environment variables are only needed on

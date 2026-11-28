@@ -30,12 +30,13 @@ consensus; the frozen strings below are called out precisely because they
   unaffected (the chain defaults to LUCKYLODE regardless of the binary
   name). The wallet auto-detects `luckyd` first and still accepts a
   legacy `verusd` as a fallback so pre-rename installs keep working.
-  The `verus` CLI and `verus-tx` utility binaries keep their upstream
-  names.
+  The `verus` CLI and `verus-tx` utilities kept their upstream names at
+  the time of the daemon rename; both were renamed to `lucky` and
+  `lucky-tx` in the 2026-10-21 rebrand (§13.5).
 - **LuckyHash** (decided 2026-10-14): final name for the proof-of-work
   algorithm (previously the EmberHash working name; doc 05 title updated,
   docs/02/04/09 swept). The name-the-algo contest is concluded.
-  **Internal identifiers renamed 2026-10-18** (2026-10-18): the C++
+  **Internal identifiers renamed 2026-10-18:** the C++
   layer is `lucky_hash.{h,cpp}` / `lucky_difficulty.{h,cpp}` /
   `lucky_kat.cpp` / `lucky_*_kat.cpp` / `lucky_kat.sh`,
   `CLuckyHash`/`GetLuckyHash`, `ASSETCHAINS_LUCKYHASH`; the Rust mirror
@@ -78,16 +79,6 @@ consensus; the frozen strings below are called out precisely because they
 - docs/08 and docs/10 were reserved and never written; the numbering is
   historical. This doc (13) was added 2026-10-14.
 
-## 13.6 Casino game names (decided 2026-10-14; **withdrawn 2026-10-17**)
-
-- The first-party casino (doc 14, deleted) is **withdrawn** — names below
-  are kept only as a trademark record.
-- Launch titles had been: **Lucky Lode** (Book-style, 5×3) and **Lucky
-  Lode Ways** (ways-style, up to 117,649 ways).
-- **"Megaways" is never used** — it is a Big Time Gaming trademark.
-  "Book of…" is likewise avoided. This rule survives the withdrawal: if a
-  game layer ever ships a ways-style title, it is "Lucky Lode Ways".
-
 ## 13.5 Open naming items
 
 - Residual "Verus" strings: **audited and swept 2026-10-14** — user-facing
@@ -113,8 +104,8 @@ consensus; the frozen strings below are called out precisely because they
   genuine PBaaS chains — same format-not-branding policy. The data-dir
   subpaths are done for Lucky Lode chains (2026-10-17).
 - Name-the-algo contest — **concluded 2026-10-14: LuckyHash** (§13.2).
-- **"League" retired — 2026-10-21 (owner direction: "I don't like the
-  league naming").** The old name covered two different things; both
+- **"League" retired — 2026-10-21.** The old name
+  covered two different things; both
   carry new names everywhere (code, docs, dashboards, APIs — a
   deliberate testnet API break, done once, before the consensus prize
   fund is named in code):
@@ -126,15 +117,16 @@ consensus; the frozen strings below are called out precisely because they
     `/league` page + `league_boards` table → divisions.
   - The staker-side game money is the **Prize Fund** (funds the
     Luckynode Draw; consensus-tracked since testnet reset #5, with the
-    rules live in doc 06 §6.7 and mainnet activation at the ceremony). Money
+    rules live in doc 06 §6.7; the genesis seed value is finalized at the
+    ceremony, and the fund itself is active from genesis). Money
     identifiers renamed: `to_league` → `to_prize` (node + Rust
     mirror), GBT `leagueoverflow` → `prizeoverflow`, pool
     `league_pool` → `prize_pool` (serde alias loads pre-rename state
     files), block JSON `league_overflow` → `prize_inflow`, explorer
     `game_blocks.league` column → `prize` (with an `ALTER TABLE`
     migration), `prize.credits` on `/api/stats`.
-- **Rebrand finished — 2026-10-21 (owner direction: "finish the verus
-  rebrand").** The CLI utilities are now **`lucky`** (was `verus`) and
+- **Rebrand finished — 2026-10-21.** The CLI
+  utilities are now **`lucky`** (was `verus`) and
   **`lucky-tx`** (was `verus-tx`); the missed daemon banner now prints
   "luckyd … server starting"; the no-CLI error and rewind hint point
   at `lucky`; thread names are `lucky-*`; regtest-only test knobs take
@@ -147,7 +139,7 @@ consensus; the frozen strings below are called out precisely because they
   name (real algorithm foreign chains use), `.verus`/`.verustest`
   PBaaS datadir paths, the wallet's `verusd` fallback detection, and
   cross-chain import strings (Verus Desktop / Agama / Verus Mobile).
-- **Deep identifier pass — 2026-10-21 (owner direction: rename
+- **Deep identifier pass — 2026-10-21 (rename
   everything renameable, provided it does not lie or misdescribe).**
   The fork's own consensus machinery now carries Lucky names:
   `CLuckySolutionVector`/`CConstLuckySolutionVector` (was CVerus*),
@@ -173,3 +165,13 @@ consensus; the frozen strings below are called out precisely because they
   the frozen `verusDataSignaturePrefix`, and the PBaaS datadir paths.
   Upstream copyright and license notices are retained throughout, per
   the MIT license — names were never the license's property.
+
+## 13.6 Casino game names (decided 2026-10-14; **withdrawn 2026-10-17**)
+
+- The first-party casino (doc 14, deleted) is **withdrawn** — names below
+  are kept only as a trademark record.
+- Launch titles had been: **Lucky Lode** (Book-style, 5×3) and **Lucky
+  Lode Ways** (ways-style, up to 117,649 ways).
+- **"Megaways" is never used** — it is a Big Time Gaming trademark.
+  "Book of…" is likewise avoided. This rule survives the withdrawal: if a
+  game layer ever ships a ways-style title, it is "Lucky Lode Ways".

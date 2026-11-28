@@ -26,7 +26,8 @@ distribution artifact, not a rule change.
 - A staked output is consumed and recycled by the coinstake — it must
   re-age 150 blocks before it can win again. This is normal, not a lock.
 - PoS blocks pay 95% of the schedule to the staker; jackpots/pot are
-  PoW-finder-only (stakers get the [Luckynode Draw](Luckynodes) instead).
+  PoW-finder-only (the stakers' route is the [Luckynode Draw](Luckynodes),
+  which is tenure-weighted over `ln-*` identities, not stake-weighted).
   The other 5% is the game-fund levy.
 
 Watch the chain's PoS share and stake supply on the

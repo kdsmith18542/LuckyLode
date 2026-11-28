@@ -7,7 +7,7 @@ is frozen; every mechanic carries a funding rule and a legal gate.
 
 ## 12.1 The one law: variance-dressed labor, never wagering
 
-> **Update 2026-10-17 (owner-directed):** the first-party casino that was
+> **Update 2026-10-17:** the first-party casino that was
 > briefly an exception to §12.1/§12.6 is **withdrawn** (doc 14 deleted —
 > tech-debt and risk outweighed the upside). The no-wager law is absolute
 > again: nothing in the product lets a player lose coins to the game.
@@ -83,17 +83,17 @@ all conserved-structure violations by construction.
 
 | Mechanic | Budget source | Rule |
 |---|---|---|
-| Jackpot bonus (exists) | levy → reserve, cap overflow (doc 06) | expectation-neutral, frozen |
-| Division prizes (exists) | reserve overflow + sponsored slice | prizefund ≤ budget, no debt |
+| Jackpot bonus (exists) | levy → reserve, cap overflow → Prize Fund (doc 06) | levy-funded; cap overflow funds the Draw |
+| Division prizes (planned) | sponsored slice | prize ≤ budget, no debt |
 | Rebate lottery | rebate slice of levy/treasury | Σ rebates ≤ slice · blocks |
-| Bingo rows | prize fund | per-season cap published before season |
-| Stake draws | prize fund | same cap line as bingo |
+| Bingo rows | separately funded event pot | per-season cap published before season |
+| Stake draws | separately funded event pot (never the consensus Prize Fund) | same cap line as bingo |
 | Tips/faucet games | faucet budget (doc 03 §3.5) | no ICO money, no player deposits |
 
-Every row is auditable from public dashboards; the accounting crate
-(`lm-pool` prize fund + `lm-rewards` reserve) already implements the two
-existing rows. New rows are *allocations inside* those pools — no new money
-sources appear, ever.
+Every row is auditable from public dashboards; the consensus Prize Fund
+(node) and `lm-rewards` reserve implement the two existing rows. New rows
+are funded from explicit event/rebate budgets — never the consensus Prize
+Fund, which is spendable only by Luckynode Draw claims.
 
 ## 12.5 The unique PoS tie-in (the "never been done" bit)
 
@@ -240,7 +240,7 @@ review first; store binaries keep shipping mining/wallet/divisions only.
 
 **Status:** exploration with a working prototype (`lm-rewards::luck`,
 21 tests green incl. exact conservation + simulation). Adoption requires a
-doc 06 rev 1.2 (freeze + per-class gates) — nothing here is consensus yet.
+doc 06 rev 1.4 (freeze + per-class gates) — nothing here is consensus yet.
 
 ### The fee wall (decided posture)
 
@@ -311,7 +311,7 @@ warm-up — resize consciously in rev 1.1; per-class rate gates join §6.5.
 ### Adoption sequencing
 
 Simulation in pool software on testnet (no real value) → legal review of
-the Season-1 prize set → doc 06 rev 1.2 (table, reserve resize, gates) →
+the Season-1 prize set → doc 06 rev 1.4 (table, reserve resize, gates) →
 consensus only after review. The `lm-rewards::luck` module is the seed of
 that revision's executable spec.
 

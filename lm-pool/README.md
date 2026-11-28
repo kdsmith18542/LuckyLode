@@ -14,11 +14,12 @@ payouts + leaderboards that replay deterministically from the log.
   (`work × overnight × comeback`, then `× streak`), block-value splits
   (linear pro-rata over the last 2,000 shares), jackpot/pot splits via
   `lm-rewards` sqrt/cap/dust, seasonal Divisions boards.
-  **Bounded history** (review finding G): raw shares are retained for 32
-  days (the longest supported query window); older history is rolled up
-  into per-miner UTC active-day lists plus a per-miner comeback state, so
-  streaks and comeback weights survive pruning at O(1) memory per miner.
-  Query windows longer than the retention see the retained tail only.
+  **Bounded history:** raw shares are capped at 8,192 entries and 32
+  days (whichever binds first); older history rolls into per-hour work
+  buckets (49 h for the 30-day boards) plus per-miner UTC active-day
+  lists and a per-miner comeback state, so streaks and comeback weights
+  survive pruning at O(1) memory per miner. Query windows longer than
+  the retention see the retained/rolled-up tail only.
 
 ```sh
 cargo test -p lm-pool   # unit + season-simulation tests

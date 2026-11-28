@@ -20,7 +20,7 @@ auditable on-chain.
   every two years (16 → 8 → 4 → 2), then pays a fixed **1 LKYL per
   block forever** — miners never face a fees-only future. Roughly
   31.6M LKYL over the first eight years, plus ~526k per year of tail.
-- **Hybrid consensus:** 50% PoW / 50% PoS by design from genesis
+- **Hybrid consensus:** a 50/50 PoW/PoS *target* from genesis
   (consensus accepts either block type at any height). In practice a
   fresh chain is PoW-only until coins mature (coinbase maturity is 100
   blocks); after that either block type validates. The proof of
@@ -30,11 +30,13 @@ auditable on-chain.
   **luckynodes** are on-chain `ln-*` identities whose heartbeats enter
   the consensus Luckynode Draw — no bond, no pool custody, paid from
   the prize fund, never from inflation.
-- **Game layer (funded by a 5% block levy, expectation-neutral by
-  construction):**
-  - **Jackpot blocks** (~1 per 100): the finder earns a bonus up to
-    5x the block reward, capped by a publicly tracked reserve.
-  - **The Lucky Pot:** tiered draws pay splashes of 10/25/50% of the
+- **Game layer (funded by a 5% block levy; near-neutral at the 50/50
+  target — the ~1.5% jackpot-cap overflow funds the Draw, while the pot's
+  cap overflow burns):**
+  - **Jackpot blocks** (~1 per 100 PoW heights, ~1 per 200 blocks at the
+    50/50 target): the PoW finder earns a bonus up to 5x the block
+    reward, capped by a publicly tracked reserve.
+  - **The Lucky Pot:** PoW-finder draws pay splashes of 10/25/50% of the
     pot on pre-committable, verifiable draw outcomes.
   - **Luck classes:** every block lands in one of ten themed classes
     (mythic, aurora, comet, beacon, bonfire, cinder, ember, flare,
@@ -42,14 +44,16 @@ auditable on-chain.
     fund nothing today.
   - **Divisions and streaks** run pool-side on the same auditable
     ledger; the **Luckynode Draw** is consensus money (doc 06 §6.7) —
-    stakers enter it with on-chain `ln-*` identities rather than
-    pool registration.
+    `ln-*` identity holders enter it on chain (tenure-weighted, not
+    stake-weighted) rather than through pool registration.
 
 ## Status
 
 A public testnet is live: chain, faucet, reference pool, block
-explorer, and desktop wallet are deployed at `luckylode.cc`. Mainnet
-launch follows the roadmap and gates in doc 04.
+explorer, and the desktop wallet (built from source) are available via
+`luckylode.cc`. Latest tagged release: **v0.2.0** (2026-11-27); the
+rev 1.4 Draw budget ships in v0.2.1 and activates on testnet at height
+1,200. Mainnet launch follows the roadmap and gates in doc 04.
 
 ## Where things live
 
@@ -57,7 +61,7 @@ launch follows the roadmap and gates in doc 04.
 |---|---|
 | Node (C++, Verus v1.2.18 fork) | [LuckyLode-node](https://github.com/kdsmith18542/LuckyLode-node) |
 | Miner, pool, wallet core, explorer, faucet, tooling | This repository ([LuckyLode](https://github.com/kdsmith18542/LuckyLode)) |
-| Design documents (this directory) | `docs/01`–`docs/13` |
+| Design documents (this directory) | `docs/00`–`docs/13` (08 and 10 were never written) |
 
 Start with the [design record index](README.md) for the full documents,
 or the [thesis](01-thesis-and-positioning.md) for why this niche is

@@ -49,8 +49,9 @@ Status codes: `200` ok, `400` bad request, `403` missing/unknown token,
 
 Unknown routes and unknown blocks/txs/addresses return a JSON
 `{"error":"not found"}` with status 404. Pages show a banner when the
-node is unreachable; game/divisions data is mirrored from the pool and
-the Rewards page states when that snapshot is stale.
+node is unreachable; game/divisions data is mirrored from the pool, draw
+claims are indexed from the chain, and the Rewards page states when the
+pool snapshot is stale.
 
 HTML routes mirror the JSON: `/`, `/blocks`, `/block/<key>`, `/tx/<txid>`,
 `/address/<addr>`, `/rewards`, `/charts`, `/supply`, `/mempool`,
@@ -60,7 +61,8 @@ HTML routes mirror the JSON: `/`, `/blocks`, `/block/<key>`, `/tx/<txid>`,
 
 - Pool money fields are base units; `threshold_coins` is a formatted
   decimal string.
-- Explorer supply is the **unspent-output total** (fees are burned on
-  this chain) and matches the node's `coinsupply` to the satoshi.
+- Explorer supply is the **unspent-output total** (fee value is recycled
+  to the miner, not new issuance) and matches the node's `coinsupply` to
+  the satoshi.
 - Fee rates are sat/vB from the node's raw transaction bytes; unknown
   sizes render as "–", never a guess.

@@ -16,5 +16,6 @@ lm-sync pull --from HOST:PORT --from-user U --from-pass P \
 ```
 
 Plain HTTP only: reach a remote node through an SSH tunnel
-(`ssh -L 11927:127.0.0.1:9271 user@host`). Unknown flags and non-numeric
+(`ssh -L 11927:127.0.0.1:9271 user@host`; `9271` mainnet, `42253`
+testnet). Unknown flags and non-numeric
 values are usage errors, not silent defaults.

@@ -3,6 +3,17 @@
 All notable changes to the Lucky Lode reference software. The project is
 pre-1.0; minor versions may change APIs.
 
+## Unreleased — rev 1.4 (2026-11-28)
+
+- Prize Draw budget is balance-aware:
+  `min(10% trailing-epoch inflow + 2% of fund balance + 1 LKYL, fund
+  balance)`. Active at mainnet/regtest genesis and testnet h1,200
+  (epoch 400); earlier epochs replay the legacy inflow-only formula.
+- The node and the Rust mirror `lm-rewards::prize` are KAT-pinned with
+  the new vectors.
+- v0.2.1 is the release vehicle. Both nodes must run the rev 1.4 build
+  before testnet h1,200 — the budget is consensus-validated.
+
 ## v0.2.0 — 2026-11-27
 
 Hardening release: bounded pool state, safer faucet/state handling,

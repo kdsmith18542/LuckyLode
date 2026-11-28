@@ -6,24 +6,27 @@ of this pays *miners and stakers* for securing the chain.
 ## Jackpot (PoW finders)
 
 Every PoW block carries a pre-committed draw (`SHA256D(parent + height)`,
-fixed before grinding — nothing can be withheld). Roughly 1 in 100
-heights wins: the block gains a bonus up to 5× the reward, paid from the
-jackpot reserve. The bonus is split among PPLNS contributors with
-square-root weights and a 25% per-miner cap.
+fixed before grinding — nothing can be withheld). Roughly 1 in 100 PoW
+heights wins (≈1 in 200 blocks at the 50/50 target): the block gains a
+bonus up to 5× the reward, paid from the jackpot reserve. The bonus is
+split among PPLNS contributors with square-root weights and a 25%
+per-miner cap.
 
 ## Lucky Pot (PoW finders)
 
-Roughly 1 in 1,000 heights triggers a splash of 10/25/50% of the pot
+Roughly 1 in 1,000 PoW heights triggers a splash of 10/25/50% of the pot
 (tiers from the same pre-committed draw). A pity timer forces a 10%
 splash after 4,320 dry blocks at most. The pot is capped; overflow
 levy burns.
 
-## Luckynode Draw (stakers)
+## Luckynode Draw (identity-based)
 
-Each epoch the chain draws a winner from live `ln-` identities and pays
-them from the **Prize Fund** on chain — no pool custody, no cosigns.
-Jackpot-levy overflow that used to be unspendable funds the Prize Fund.
-See [Luckynodes](Luckynodes).
+Each epoch the chain draws a winner from live `ln-` identities
+(tenure-weighted, not stake-weighted) and pays them from the **Prize
+Fund** on chain — no pool custody, no cosigns. Only the jackpot-levy
+slice that the 50·R cap rejects funds the Prize Fund — about 1.5% of R
+at the 50/50 target (the full 4% flows while the 8,000-seed reserve is
+above cap). See [Luckynodes](Luckynodes).
 
 ## Divisions & streaks
 

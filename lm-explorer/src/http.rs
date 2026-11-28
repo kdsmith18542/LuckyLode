@@ -360,9 +360,9 @@ fn mp_entries_fee_total(mp: &serde_json::Value) -> i64 {
 }
 
 /// Game layer: live jackpot/pot state, jackpot hits, pot splashes
-/// (pool-reported per block), and pool-observed consensus Luckynode Draw
-/// claims (epoch-boundary blocks whose coinbase paid the draw winner
-/// straight from the prize fund).
+/// (pool-reported per block), and consensus Luckynode Draw claims
+/// indexed from the chain (any block in the epoch whose coinbase paid the
+/// draw winner straight from the prize fund).
 fn game_page(idx: &Indexer) -> String {
     let state = idx.game_state().unwrap_or(serde_json::json!({}));
     let reserve = state.get("reserve").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -464,7 +464,7 @@ fn game_page(idx: &Indexer) -> String {
     html_page(
         "rewards",
         format!(
-            "{}{}<div class=card>jackpot reserve <b>{}</b> · prize fund <b>{}</b> · pot <b>{}</b> · pot drought <b>{}/{}</b> · faucet reserve <b>{}</b> · dev reserve <b>{}</b> · odds (PoW finds, pre-committed per height): jackpot 1-in-{} blocks,             pot 1-in-{} &mdash; forced splash after {} dry blocks max{draw_line}</div><h2>Jackpot hits</h2><table><tr><th>height</th><th>finder</th><th>bonus</th><th>prize inflow</th></tr>{hits}</table><h2>Pot splashes</h2><table><tr><th>height</th><th>finder</th><th>splash</th></tr>{splashes}</table><h2>Prize draw claims</h2><div class=dim>epoch-boundary blocks whose coinbase paid the Luckynode Draw winner straight from the prize fund — pool-observed claims only (pool-mined boundaries); the wallet Luckynodes tab shows the current epoch{epoch_note}.</div><table><tr><th>height</th><th>finder</th><th>claim</th><th>winner</th></tr>{claims}</table>",
+            "{}{}<div class=card>jackpot reserve <b>{}</b> · prize fund <b>{}</b> · pot <b>{}</b> · pot drought <b>{}/{}</b> · faucet reserve <b>{}</b> · dev reserve <b>{}</b> · odds (PoW finds, pre-committed per height): jackpot 1-in-{} blocks,             pot 1-in-{} &mdash; forced splash after {} dry blocks max{draw_line}</div><h2>Jackpot hits</h2><table><tr><th>height</th><th>finder</th><th>bonus</th><th>prize inflow</th></tr>{hits}</table><h2>Pot splashes</h2><table><tr><th>height</th><th>finder</th><th>splash</th></tr>{splashes}</table><h2>Prize draw claims</h2><div class=dim>blocks in the epoch whose coinbase paid the Luckynode Draw winner straight from the prize fund — indexed from the chain (pool and external finds; first claim per epoch); the wallet Luckynodes tab shows the current epoch{epoch_note}.</div><table><tr><th>height</th><th>finder</th><th>claim</th><th>winner</th></tr>{claims}</table>",
             search_box(),
             node_banner(idx),
             coins(reserve),

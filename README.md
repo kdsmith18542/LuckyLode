@@ -4,17 +4,24 @@
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
 
 A fair-launch, hybrid PoW/PoS mineable coin for everyday hardware —
-phones, laptops, desktops, and GPUs — where every PoW block carries a
-pre-committed lucky draw (jackpot, Lucky Pot, Luckynode Draw) on top of
-the block reward. No premine, no team allocation: the only genesis
-seeds are consensus-locked game funds that pay miners and draw winners.
+phones, laptops, desktops, and GPUs — where PoW blocks carry
+pre-committed jackpot and Lucky Pot draws and each epoch carries a
+consensus Luckynode Draw, all on top of the block reward. No premine,
+no team allocation: the only genesis seeds are consensus-locked public
+funds — the game funds that pay miners and draw winners, plus capped
+faucet/dev reserves.
 Website: **<https://luckylode.cc>**
 
 **Status: public testnet.** Coins are `tLKYL` and worthless by design —
 the point is to break things before mainnet. Live services:
-[pool](https://luckylode.cc/pool/) (stratum `luckylode.cc:3346`),
+[pool](https://luckylode.cc/pool/) (stratum `luckylode.cc:3346`,
+V1-over-TLS `:3443`, V2 `:3347`),
 [explorer](https://luckylode.cc/explorer/),
-[faucet](https://luckylode.cc/faucet/).
+[faucet](https://luckylode.cc/faucet/). Latest release:
+[v0.2.0](https://github.com/kdsmith18542/LuckyLode/releases/tag/v0.2.0)
+(CLI tools + node; the desktop wallet and Android APK are built from
+source). The rev 1.4 Draw budget ships in v0.2.1 and activates on
+testnet at h1,200.
 
 New here? Read [the coin at a glance](docs/00-lucky-lode-at-a-glance.md)
 — supply, consensus, the game layer, and current status on one page.
@@ -43,7 +50,7 @@ cargo run -p lm-miner -- pool --pool luckylode.cc:3346 \
 | Repository | Contents |
 |---|---|
 | [LuckyLode](https://github.com/kdsmith18542/LuckyLode) (this repo) | Rust reference software: miner, pool, wallet core + desktop wallet, explorer, faucet, monitoring; design documents |
-| [LuckyLode-node](https://github.com/kdsmith18542/LuckyLode-node) | The consensus node — a Verus v1.2.18 fork with LuckyHash PoW, the Lucky Pot and draw rules, and Lucky Lode chain parameters |
+| [LuckyLode-node](https://github.com/kdsmith18542/LuckyLode-node) | The consensus node — a Verus v1.2.18 fork with LuckyHash PoW, the Lucky Pot, the Prize Fund and Luckynode Draw, and Lucky Lode chain parameters |
 
 Crates: `lm-pow` (LuckyHash + exact difficulty + jackpot trigger),
 `lm-rewards` (game money rules), `lm-pool` (PPLNS ledger, divisions,
@@ -84,5 +91,6 @@ to mine or run a pool, see the guides:
 ## License
 
 Code is **GPL-3.0-only** ([LICENSE](LICENSE)); design documents are
-CC-BY-SA-4.0; the node fork inherits upstream MIT with notices
-retained (see the NOTICE files in both repositories).
+CC-BY-SA-4.0; the node fork retains upstream MIT for inherited code and
+licenses Lucky Lode changes GPL-3.0-only (see the NOTICE files in both
+repositories).

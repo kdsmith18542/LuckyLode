@@ -20,5 +20,6 @@ cargo test -p lm-keys
 ```
 
 Known limits: transparent only (no shielded spends), no PSBT, fixed fee
-policy in the caller. `-addressindex` nodes are required for the
-wallet's balance scanner.
+policy in the caller. The wallet's balance scanner needs a node with
+`-addressindex=1` (the Lucky Lode fork defaults it on; a stock/upstream
+node may need it explicitly).

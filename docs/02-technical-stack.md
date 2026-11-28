@@ -104,8 +104,9 @@ stay intrinsics/ASM regardless of host language.
 
 ## 2.4 Consensus changes allowed (short allowlist — everything else is no)
 
-1. **Lottery-block rewards** (doc 03 §3.2): VRF-style per-block draw,
-   multiplier range, reserve/burn accounting. Needs spec + audit.
+1. **Lottery-block rewards** (doc 03 §3.2): pre-committed
+   `SHA256D(parent ‖ height)` per-block draw, multiplier range,
+   reserve/prize/burn accounting. Needs spec + audit.
 2. **Division/accounting commitments** (only if pool-side divisions prove
    unworkable): minimal on-chain fields, never identity.
 3. **Stage-2 algorithm swap**: pre-scheduled, testnetted, reviewed.

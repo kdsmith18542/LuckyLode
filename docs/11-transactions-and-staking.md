@@ -1,9 +1,10 @@
 # 11 — Transactions & Staking: cheap, fast, anon, and the PoS hook
 
-**Status:** design exploration opened 2026-10-11 at project direction.
-Nothing here is frozen or scheduled. Items marked **[consensus]** would need
-to enter the doc 02 §2.4 allowlist before adoption; everything else is
-policy, wallet, or sidecar work.
+**Status:** design exploration opened 2026-10-11. Direction A
+(Luckynodes) shipped as consensus (doc 06 §6.7); the remaining items
+are exploration. Items marked **[consensus]** would need to enter the
+doc 02 §2.4 allowlist before adoption; everything else is policy,
+wallet, or sidecar work.
 
 ## 11.1 Ground truth (what the fork already gives us)
 
@@ -77,7 +78,7 @@ exist yet** — and the game layer (doc 12) is exactly where such jobs live.
 
 ### Direction A — Luckynodes (service nodes for the game layer)
 
-**Shipped as consensus (doc 06 rev 1.3 §6.7); what follows describes
+**Shipped as consensus (doc 06 rev 1.4 §6.7); what follows describes
 what is live plus what remains optional.** A luckynode is an on-chain
 identity in the reserved `ln-` LuckyID namespace — registering
 `ln-<yourname>@` **is** registration. No bond, no escrow (the pool-era
@@ -92,14 +93,16 @@ Sybil cost), no pool, no side-identities:
   (1× <30d, 1.5× 30–90d, 2× ≥90d).
 - **The draw:** pre-committed per epoch from the previous epoch's
   start-block hash, winner walked id-ascending over tenure weights,
-  budget = 10% of trailing-epoch prize inflow + a fixed seed release
-  (`seed/1000` per epoch), credit-once. Any block builder attaches the
-  claim; PoS-mined blocks claim exactly like PoW blocks.
+  budget = `min(10% of trailing-epoch prize inflow + 2% of the fund
+  balance + 1 LKYL, fund balance)` (rev 1.4; legacy inflow-only below
+  the testnet h1,200 activation), credit-once. Any block builder attaches
+  the claim; PoS-mined blocks claim exactly like PoW blocks.
 
 Economics: paid from the **consensus prize fund** (third fund on the
 block index, fed by the jackpot-levy cap overflow, genesis-seeded —
 spendable ONLY by draw claims), never from inflation. No pool, website,
-or third party sits between a staker and their tickets.
+or third party sits between an `ln-*` identity holder and their draw
+tickets.
 
 Still optional / sidecar (not consensus, not built): on-chain
 **notarization** of draw results as spectator evidence (draws are

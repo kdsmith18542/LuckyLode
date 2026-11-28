@@ -16,9 +16,9 @@ cargo run -p lm-miner -- bench --threads 4 --hashes 10 --json
 cargo run -p lm-miner -- mine --header <HEX> --height 1 \
   --target nbits:1f00ffff --threads 4 --count 1000000
 
-# Pool mining against the reference pool (testnet-in-a-box — terminal 1
-# serves the mock chain, terminal 2 mines it; every share is a block)
-cargo run -p lm-stratum --bin pool_server -- --bind 127.0.0.1:3333
+# Pool mining against the reference pool (mock-chain-in-a-box — terminal 1
+# serves it, terminal 2 mines it; every share is a block)
+cargo run -p lm-stratum --bin pool_server -- --mock --bind 127.0.0.1:3333
 cargo run -p lm-miner -- pool --pool 127.0.0.1:3333 --worker rig1 \
   --threads 4 --max-shares 10
 ```

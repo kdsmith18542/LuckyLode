@@ -7,10 +7,9 @@ chain pays the same whoever builds the block).
 
 ## Connect
 
-- Stratum V1: `luckylode.cc:3346` (**plaintext** — the reference
-  pool does not serve TLS on V1) — or V1-over-TLS on `luckylode.cc:3443`
-  (`lm-miner pool --pool luckylode.cc:3443 --tls`; the wallet app stays
-  plaintext-only for now)
+- Stratum V1: `luckylode.cc:3346` (**plaintext**) or V1-over-TLS on
+  `luckylode.cc:3443` (`lm-miner pool --pool luckylode.cc:3443 --tls`;
+  the wallet app is plaintext-only for now)
 - Stratum V2 (Noise-encrypted): `luckylode.cc:3347`
 - CLI: `lm-miner pool --pool luckylode.cc:3346 --worker YOUR_ADDRESS`
   (`--device auto|cpu|opencl`; `--v2` for the V2 wire)
@@ -25,8 +24,7 @@ chain pays the same whoever builds the block).
 ## How pay works
 
 - Every accepted share earns PPLNS weight over the last 2,000 shares.
-  Each block's value — normal reward plus any jackpot/pot bonus — is
-  split **linear pro-rata** across that window.
+  The **normal block reward** is split linear pro-rata across that window.
 - Jackpot bonuses and pot splashes redistribute within the window using
   square-root weights with a 25% per-miner cap, so one large rig cannot
   take a whole windfall.

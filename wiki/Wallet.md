@@ -1,8 +1,9 @@
 # Wallet
 
 Build/install: see `lm-wallet/README.md` in
-https://github.com/kdsmith18542/LuckyLode. No release build is
-published yet.
+https://github.com/kdsmith18542/LuckyLode. The desktop wallet is not
+included in the GitHub release assets — build it with `cargo tauri build`
+(see the README). CLI tools and the node have v0.2.0 release binaries.
 
 ## First run
 

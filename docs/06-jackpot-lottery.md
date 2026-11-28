@@ -1,4 +1,4 @@
-# 06 — Jackpot Lottery Blocks + Lucky Pot (spec, rev 1.3)
+# 06 — Jackpot Lottery Blocks + Lucky Pot (spec, rev 1.4)
 
 **Status:** rev 1.0 (2026-10-10) froze the jackpot — the one consensus
 change in doc 02 §2.4(1): a deterministic per-block lottery with
@@ -9,12 +9,15 @@ genesis game-fund seed, and the 4%/1% levy split. **Rev 1.2
 the rev 1.0 digest-based trigger forced claim pools to commit a
 bonus-bearing coinbase before knowing the draw and withhold ~99% of
 their finds — uneconomic at real odds, so the reserve could never pay
-. The payout math, caps, tiers, and levy are
+out. The payout math, caps, tiers, and levy are
 unchanged. **Rev 1.3 (2026-10-21)** makes the prize fund real consensus
 money and moves the Luckynode Draw from pool-side v1 into consensus
 (§6.7) — stakers' game-layer income must not depend on any pool
-(owner direction: the pool is hashrate aggregation; users choose pool,
-wallet, or local node).
+(the pool is hashrate aggregation; users choose pool, wallet, or local
+node). **Rev 1.4 (2026-11-28)** makes the Draw budget balance-aware:
+`min(10% of trailing-epoch inflow + 2% of the fund balance + 1 LKYL,
+fund balance)`, active at mainnet genesis and testnet h1,200 (epoch
+400); earlier epochs replay the rev 1.3 inflow-only formula.
 
 ## 6.1 Trigger (pre-committable, no new cryptography)
 
@@ -29,8 +32,9 @@ uint256_be(draw) < floor(2^256 / JACKPOT_ODDS),   JACKPOT_ODDS = 100
   before grinding. A pool knows the draw class of the next height at
   template time, builds the claim coinbase for that height, and **every
   find lands** (no withholding; the node validates the same formula).
-- Exactly 1/100 of heights, independent of difficulty: a fixed fraction of
-  the full 256-bit space, so the odds never drift as hashrate moves.
+- Exactly 1/100 of **PoW heights** (≈1/200 blocks at the 50/50 target),
+  independent of difficulty: a fixed fraction of the full 256-bit space,
+  so the odds never drift as hashrate moves.
   SHA256D mixing keeps the digest uniform even though PoW parents are
   target-bounded and PoS parents are not.
 - Untargetable: `hashPrevBlock` is fixed by the parent's PoW. Grinding a
@@ -40,7 +44,7 @@ uint256_be(draw) < floor(2^256 / JACKPOT_ODDS),   JACKPOT_ODDS = 100
 - PoW-only (locked 2026-10-13): PoS blocks never claim; the draw is
   defined for every height but consensus gates it to PoW blocks.
 
-## 6.2 Money (expectation-neutral by construction)
+## 6.2 Money (levy-funded; cap overflow funds the Draw)
 
 Per block, with base reward `R` (emission schedule, doc 04) and fees `F`:
 
@@ -143,9 +147,10 @@ issuance. Executable spec: `lm-rewards/src/pot.rs`; consensus:
 
 - **Funding:** the 5% levy splits **4% jackpot reserve / 1% Lucky Pot**
   (`nLuckyReserve` beside `nJackpotReserve`).
-- **Trigger:** a height is a pot event iff
+- **Trigger:** a PoW height is a pot event iff
   `uint256_be(draw) < floor(2^256 / POT_ODDS)`, `POT_ODDS = 1000` (~0.1%
-  of heights), same pre-committable `draw` as §6.1. Tier = `draw mod 100`:
+  of PoW heights, ≈0.05% of blocks at the 50/50 target), same
+  pre-committable `draw` as §6.1. Tier = `draw mod 100`:
   **0–69 → 10%** of the pot; **70–94 → 25%**; **95–99 → 50%**. Floor 10%,
   never the whole pot.
 - **Pity timer:** after **4,320 event-less blocks** (~3 days at 60 s) the
@@ -164,7 +169,7 @@ issuance. Executable spec: `lm-rewards/src/pot.rs`; consensus:
   (unspendable by construction). The jackpot reserve's overflow instead
   feeds the prize fund (§6.2) — different valves for different funds.
 - **Who can win:** draws are gated to **PoW finders** in consensus (the
-  locked 2026-10-13 rule); PoS blocks never claim. The   pity splash lands
+  locked 2026-10-13 rule); PoS blocks never claim. The pity splash lands
   on the next finder regardless of the draw class. Stakers get their game-layer luck through the **Luckynode
   Draw**, a consensus epoch draw (§6.7 below) — the finder's prize is
   never diluted.
@@ -174,8 +179,10 @@ issuance. Executable spec: `lm-rewards/src/pot.rs`; consensus:
 
 ## 6.7 Prize Fund + consensus Luckynode Draw (added rev 1.3, 2026-10-21)
 
-The stakers' game layer, promoted from pool-side v1 to consensus. No
-pool, website, or third party sits between a staker and their draw
+The stakers' game layer, promoted from pool-side v1 to consensus. The
+draw is **identity-based, not stake-weighted**: tenure is the only
+weight, so stake size does not change the odds. No pool, website, or
+third party sits between an `ln-*` identity holder and their draw
 tickets; pools become pure hashrate aggregation and may attach claims
 like any other block builder.
 
@@ -183,13 +190,15 @@ like any other block builder.
 
 - Third consensus fund on the block index (`nPrizeReserve`), alongside
   the jackpot reserve and the Lucky Pot.
-- **Credited** every block with the jackpot-levy slice that overflows
-  the reserve cap (the 4% overflow — previously unspendable). No cap
-  of its own: draws are the drain, and the per-epoch budget slice
-  bounds outflow.
+- **Credited** every block with the slice of the 4% jackpot levy that
+  the reserve cap rejects (≈1.5% of R at the 50/50 target; the full 4%
+  flows while the 8,000-seed reserve is above cap — previously
+  unspendable). No cap of its own: draws are the drain, and the
+  per-epoch budget slice bounds outflow.
 - **Genesis seed:** 1,000 LKYL at height 0, same consensus-locked
   pattern as the other game funds (no keys, no address; spendable only
-  through draw claims). Mainnet value is finalized at the ceremony.
+  through draw claims). The mainnet seed value is finalized at the
+  ceremony; the fund itself is active from genesis.
 - **Debited** only by draw claims, exactly as claimed. Unclaimed
   budgets stay in the fund; the rev 1.4 2%-of-balance budget term pays
   them out over subsequent epochs (the fund stabilizes at ~45 epochs of
@@ -242,11 +251,16 @@ controller). Registering `ln-<yourname>@` **is** registration:
   term pays out the accumulated overflow: at a steady inflow the fund
   settles at `(1 − 10%) / 2% = 45` epochs (~90 days on mainnet) of
   inflow — a buffer for zero-inflow periods, not an unbounded reserve.
-  The legacy inflow-only formula applies below the activation boundary
-  (mainnet genesis; testnet h1200 = epoch 400; regtest genesis), so old
-  claims replay unchanged. Zero inflow still pays the release; the
-  slices scale with hashrate and the fund. No pity timer — the formula
-  self-throttles.
+  The legacy inflow-only formula applies below the activation boundary —
+  testnet h1,200 (epoch 400); mainnet and regtest activate at genesis, so
+  they never use it. Zero inflow still pays the release; the slices scale
+  with hashrate and the fund. No pity timer — the formula self-throttles.
+  On testnet the 3-block epoch makes the balance term large relative to
+  the inflow window: with the fund near 790 tLKYL the budget is ~17 tLKYL
+  per epoch, so the fund drains over tens of epochs by design. Mainnet's
+  2,880-block epoch is the intended economics. Every node must run a
+  rev 1.4 build before h1,200 — the budget is consensus-validated, so an
+  old node computes the legacy budget and rejects the larger claim.
 - **Claim (directed, like the seed funds):** any block in epoch
   `E` may carry a coinbase output paying the **winner's registered
   primary-address script**, up to the epoch budget. `ConnectBlock`

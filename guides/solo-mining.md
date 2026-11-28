@@ -5,7 +5,9 @@ it uses the same open-source stack as pools, run locally. You keep every
 coin the chain pays you: block reward, fees, and any jackpot or pot
 bonus. (Luckynode Draw claims ride along in the coinbase but pay the
 draw winner, not you — consensus money, doc 06 §6.7.) No fee, no split,
-no third party.
+no third party. **Wallet solo note:** the wallet's solo mode currently
+stops after it finds a block; restart it from the Miner tab. The
+node/CLI paths keep running.
 
 ## What "solo" means here
 
@@ -42,8 +44,8 @@ is paid in the coinbase to the block finder — you.
 
 ## Requirements
 
-- `luckyd` + `pool_server` + `lm-miner` binaries (build from source;
-  see the repo README).
+- `luckyd` + `pool_server` + `lm-miner` binaries (v0.2.0 CLI release or
+  build from source; see the repo README).
 - A Lucky Lode receiving address (create one in the node wallet with
   `getnewaddress`; it starts with `L` on mainnet, `m`/`n` on testnet).
 - Any hardware that runs the miner: miniPC, laptop, desktop, low-end GPU.

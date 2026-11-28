@@ -22,18 +22,19 @@ pre-committed jackpots, the Lucky Pot, Divisions and the Luckynode Draw.
 
 ## Software
 
-There is **no published release build yet** — builds and install
-notes live in the repositories:
+**Release v0.2.0 (2026-11-27)** is published on GitHub: CLI tools
+(`lm-miner`, `pool_server`, explorer, faucet, monitor, `luckynode`,
+`lm-sync`) and the node (`luckyd`, `lucky`, `lucky-tx`). The desktop
+wallet and Android APK are built from source (see their READMEs).
 
-- Wallet + tools: https://github.com/kdsmith18542/LuckyLode
-  (`lm-miner`, `pool_server`, explorer, faucet; wallet in `lm-wallet/`)
-- Node: https://github.com/kdsmith18542/LuckyLode-node (`luckyhash` branch)
+- Wallet + tools: https://github.com/kdsmith18542/LuckyLode/releases
+- Node: https://github.com/kdsmith18542/LuckyLode-node/releases
 
 Never download Lucky Lode binaries from anywhere else.
 
 ## Live testnet services
 
 - Pool: https://luckylode.cc/pool/ — stratum `luckylode.cc:3346` (V1,
-  plaintext), `:3347` (V2, Noise-encrypted)
+  plaintext), `:3443` (V1-over-TLS), `:3347` (V2, Noise-encrypted)
 - Explorer: https://luckylode.cc/explorer/
 - Faucet: https://luckylode.cc/faucet/
