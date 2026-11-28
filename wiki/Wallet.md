@@ -12,6 +12,18 @@ The wallet encrypts the seed with your spending password; losing the
 password is recoverable **only** from that phrase — the lock screen has
 a "Forgot password?" recovery form.
 
+**Node requirement:** The node must run with `-addressindex=1` (the Lucky
+Lode fork defaults it on; an upstream/custom node may need it explicitly).
+
+**Node password:** the RPC password is stored in the OS keyring when
+available. If the login keyring is locked, the app may resolve an empty
+credential; unlock it before starting the managed node.
+
+**Shared node:** `https://luckylode.cc/node/` currently returns 404 while
+the public RPC is closed. A wallet-less node on port 9272 will restore the
+read-only shared preset; use **Node on this computer** or a custom RPC URL
+until then.
+
 ## Tabs
 
 - **Overview** — balances, activity, network, emission, staking setup.

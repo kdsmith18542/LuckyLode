@@ -5,9 +5,8 @@ it uses the same open-source stack as pools, run locally. You keep every
 coin the chain pays you: block reward, fees, and any jackpot or pot
 bonus. (Luckynode Draw claims ride along in the coinbase but pay the
 draw winner, not you — consensus money, doc 06 §6.7.) No fee, no split,
-no third party. **Wallet solo note:** the wallet's solo mode currently
-stops after it finds a block; restart it from the Miner tab. The
-node/CLI paths keep running.
+no third party. **Wallet solo note:** Solo mode keeps mining after a
+found block; use Stop in the Miner tab to end the session.
 
 ## What "solo" means here
 
@@ -50,7 +49,9 @@ is paid in the coinbase to the block finder — you.
   `getnewaddress`; it starts with `L` on mainnet, `m`/`n` on testnet).
 - Any hardware that runs the miner: miniPC, laptop, desktop, low-end GPU.
   See the device matrix (doc 05 §5.6) for expected rates.
-- A synced node (let it catch up to the tip before mining).
+- A synced node (let it catch up to the tip before mining). For wallet
+  balance scanning it must run with `-addressindex=1` (the Lucky Lode
+  fork defaults it on; an upstream/custom node may need it explicitly).
 
 ## The three commands
 

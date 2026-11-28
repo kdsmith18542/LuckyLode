@@ -8,6 +8,11 @@ Pool payouts are normal transactions — spendable once confirmed. Freshly
 minted coinbases wait 100 blocks, and outputs younger than 150 blocks
 sit out staking.
 
+**Why does the wallet need `-addressindex=1`?**
+The self-custody balance scanner reads the node's address index. The
+Lucky Lode fork defaults it on; an upstream/custom node may need it
+explicitly.
+
 **Why is my balance lower than my total received?**
 Received counts every inflow including recycled stake principal; the
 difference is your own sends. Nothing locks.

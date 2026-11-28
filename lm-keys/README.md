@@ -12,8 +12,9 @@ No networking: callers pass UTXOs and broadcast the signed bytes.
   and Sapling v4 sighash paths (ZIP-143/243) the fork activates later.
   Low-S enforcement, dust/change/fee handling, and byte-exact sighash
   vectors from the node's own test set.
-- **Vault**: Argon2id + ChaCha20-Poly1305 seed encryption (the wallet
-  backend owns the files; this crate owns the crypto).
+- **Vault**: the desktop wallet's seed vault (Argon2id +
+  ChaCha20-Poly1305) lives in `lm-wallet/src-tauri/src/wallet.rs`, not
+  this crate; `lm-keys` provides the key/address/signing primitives.
 
 ```sh
 cargo test -p lm-keys
