@@ -75,6 +75,18 @@ pub fn budget_with_balance(
     budget.min(u128::from(balance)) as u64
 }
 
+/// Minimum staked value for Draw weight: 1 LKYL (sats). An identity with
+/// no coinstake to its primary address in the window has no weight.
+pub const PRIZE_MIN_STAKE_SATS: u64 = 100_000_000;
+
+/// Stake-weighted Draw weight (H6): staked sats × tenure tier / 1000,
+/// saturating. Splitting coins across identities is weight-neutral.
+#[must_use]
+pub fn stake_weight(stake_sats: u64, tier_bps: u64) -> u64 {
+    let w = u128::from(stake_sats) * u128::from(tier_bps) / 1000;
+    u64::try_from(w).unwrap_or(u64::MAX)
+}
+
 /// Deterministic tenure-weighted winner over the entrant set:
 /// `r = u64(seed[..8] LE) % total-weight`, walked id-ascending — the
 /// byte-for-byte mirror of the pool-era v1 `draw_winner`
@@ -182,6 +194,20 @@ mod tests {
             budget_with_balance(2_952_381, 2_952_381, PRIZE_SLICE_BPS, 0, PRIZE_BALANCE_BPS),
             354_285
         );
+    }
+
+    #[test]
+    fn stake_weight_matches_the_cpp_kat() {
+        assert_eq!(PRIZE_MIN_STAKE_SATS, 100_000_000);
+        assert_eq!(stake_weight(100_000_000, 1000), 100_000_000);
+        assert_eq!(stake_weight(100_000_000, 1500), 150_000_000);
+        assert_eq!(stake_weight(100_000_000, 2000), 200_000_000);
+        assert_eq!(stake_weight(0, 2000), 0);
+        assert_eq!(
+            stake_weight(2_100_000_000_000_000, 2000),
+            4_200_000_000_000_000
+        );
+        assert_eq!(stake_weight(u64::MAX, 2000), u64::MAX);
     }
 
     #[test]

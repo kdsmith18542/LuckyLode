@@ -44,8 +44,8 @@ auditable on-chain.
     fund nothing today.
   - **Divisions and streaks** run pool-side on the same auditable
     ledger; the **Luckynode Draw** is consensus money (doc 06 §6.7) —
-    `ln-*` identity holders enter it on chain (tenure-weighted, not
-    stake-weighted) rather than through pool registration.
+    `ln-*` identity holders enter it on chain (stake-weighted, with a
+    tenure multiplier) rather than through pool registration.
 
 ## Status
 

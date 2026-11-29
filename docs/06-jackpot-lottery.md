@@ -222,12 +222,22 @@ controller). Registering `ln-<yourname>@` **is** registration:
   content change required. The daemon/wallet send one per epoch. Liveness
   window: last update within one epoch. Identities already revert with
   reorgs by construction — zero new index machinery.
-- **Tenure:** first `ln-` registration height; tiers unchanged
-  (1× <30d, 1.5× 30–90d, 2× ≥90d, in weight-millis).
-- **Sybil economics:** identity registration + renewal + update fees
-  are the entry cost (the pool-era refundable bond is retired at the
-  consensus level — a refundable escrow would need new chainstate for
-  no integrity gain; name fees are real, non-refundable cost).
+- **Tenure and weight:** first `ln-` registration height sets the
+  tenure tier (1× <30d, 1.5× 30–90d, 2× ≥90d). From the stake-weight
+  activation height the draw weight is the **staked value paying the
+  identity's primary address** across the trailing epoch (the
+  coinstake output, consensus-bound to the staker's source address)
+  multiplied by that tier; a 1 LKYL floor applies, and an identity
+  that did not stake in the window has no weight. Splitting coins
+  across identities is weight-neutral (the same coins produce the same
+  coinstakes), which is the sybil defense: the draw is the stakers'
+  layer, as the game design states.
+- **Sybil economics:** the registration and renewal fees are the cost
+  of running a named node, not the draw defense. Weight follows stake,
+  so a farm of zero-stake identities earns nothing; buying stake to
+  farm simply earns the same share any staker of that size would.
+  Minimum-age or fee-burn gates are unnecessary under stake weight and
+  were rejected (they tax new honest users, not patient farms).
 - **Eligibility at a boundary:** namespace identities with an identity
   output in one of the last `epoch` blocks of the branch being
   validated (registration, update or heartbeat — liveness and
@@ -236,6 +246,8 @@ controller). Registering `ln-<yourname>@` **is** registration:
   capped at 10,000 entrants, and does not consult the address index:
   a reorg cannot leak entrants from a competing branch, and cheap
   pay-to-identity outputs outside the window cannot inflate the set.
+  At and after the stake-weight activation the entrant must also have
+  staked at least 1 LKYL to its primary address in the window.
 
 ### 6.7.3 The draw (pre-committed, per epoch)
 
@@ -307,6 +319,14 @@ controller). Registering `ln-<yourname>@` **is** registration:
   outputs instead of the address index (a cross-branch union), and
   fails closed — an unreadable block or more than 10,000 entrants
   produces no draw and no cached result rather than a partial one.
+- **Stake-weighted draw (2026-11-29, H6):** from
+  `nPrizeStakeWeightActivationHeight` (mainnet genesis, testnet 1,200,
+  regtest 0) weight is the coinstake value paid to the identity's
+  primary address in the window × the tenure tier, with a 1 LKYL
+  floor; zero-stake identities are not entrants. The KAT gate pins the
+  weight math and the Rust mirror; regtest can force tenure weights
+  (`-lucky-prize-stake-weight=0`, test-only) so the draw-assembly suite
+  keeps exercising the claim path with PoW blocks.
 - **Pool consumer shipped (unit 3a):** the reference pool splices the
   node's exact `prizedraw` remaining to the winner's script (dedicated
   output, same collision skip as the internal miner), records claims
