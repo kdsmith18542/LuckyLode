@@ -13,6 +13,45 @@ pre-1.0; minor versions may change APIs.
   the new vectors.
 - v0.2.1 is the release vehicle. Both nodes must run the rev 1.4 build
   before testnet h1,200 — the budget is consensus-validated.
+- The Luckynode Draw is stake-weighted: an entrant's weight is the
+  coinstake value paid to the identity's primary address over the
+  trailing epoch, times the tenure tier (1× / 1.5× / 2×), with a 1 LKYL
+  floor; identities that did not stake are not entrants. Activates with
+  the rev 1.4 budget (mainnet/regtest genesis, testnet h1,200). The Rust
+  mirror is `lm-rewards::prize::stake_weight`, pinned to the node's KAT
+  vectors.
+- Draw entrants are enumerated from the trailing epoch of the branch under
+  validation (not the cross-branch address index), capped at 10,000, and
+  the scan fails closed if a block cannot be read.
+
+### Security and hardening (2026-11-28 audit)
+
+- Pool/stratum: V2 sessions get V1's pre-auth and idle deadlines and a
+  256 KiB inbound frame cap; V1 line reads are bounded; the worker-stats
+  map is capped; `/api/stats` no longer holds the cache lock across node
+  RPCs; the dashboard sends CSP and `nosniff`.
+- Faucet: reservations are made under the limits lock and rolled back if
+  the send fails; adds a global daily cap and a wallet-balance floor.
+- Explorer: 128-connection cap, header deadline, poison-tolerant index
+  lock, 4 MiB feed cap.
+- Miner: the thermal pause latch survives a sensor dropout.
+- Wallet: reveal obeys the idle lock; the vault writes atomically with
+  fsync + rename; RPC/pool response bodies cap at 8 MiB; luckynode
+  registration and heartbeats refuse non-loopback nodes; managed nodes
+  read RPC credentials from a 0600 `-conf` file instead of argv; the
+  Miner tab has a TLS toggle for the official pool's `:3443` bind.
+- Android 0.3.2: fresh installs default to Stratum V2
+  (Noise) with the official authority pin; a blank or invalid pin now
+  refuses to connect instead of connecting unpinned. The new
+  `android-release` workflow builds both ABIs and signs the APK on the
+  runner from repository secrets.
+- `faucet`, `monitor`, `explorer`, `luckynode` and `lm-sync` accept
+  `--rpc-pass-file` or an environment variable (flag > file > env), so the
+  RPC password no longer appears in `/proc/<pid>/cmdline`.
+- CI runs `cargo audit` on the workspace and wallet lockfiles; vulnerable
+  transitive dependencies (`rustls-webpki`, `cookie`, `url`) were bumped.
+  The `libsqlite3-sys` advisory is accepted for the explorer, which only
+  opens its own database.
 
 ## v0.2.0 — 2026-11-27
 
