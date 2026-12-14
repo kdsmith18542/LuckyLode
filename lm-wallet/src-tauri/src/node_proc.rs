@@ -413,9 +413,19 @@ mod tests {
                 .expect("chmod");
         }
         let missing = dir.join("luckyd-gone");
-        let candidates = vec![good.clone(), not_exec, missing, dir.clone()];
+        let candidates = vec![good.clone(), not_exec.clone(), missing, dir.clone()];
         let found = find_luckyd_in(&candidates);
-        assert_eq!(found, vec![good.to_string_lossy().into_owned()]);
+        // Windows has no executable bit: every regular file passes this
+        // check (the `luckyd.exe` name filter lives in `find_luckyd`), so
+        // both written files are discovered there.
+        #[cfg(windows)]
+        let expected = vec![
+            good.to_string_lossy().into_owned(),
+            not_exec.to_string_lossy().into_owned(),
+        ];
+        #[cfg(not(windows))]
+        let expected = vec![good.to_string_lossy().into_owned()];
+        assert_eq!(found, expected);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
