@@ -101,6 +101,7 @@ input, select {
   border-radius: 8px; padding: 7px 10px; font: inherit; width: 100%;
 }
 label { display: block; color: var(--dim); font-size: 12px; margin: 10px 0 4px; }
+.group-label { display: block; color: var(--dim); font-size: 12px; margin: 10px 0 4px; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .err { color: var(--red); font-size: 12px; margin-top: 10px; white-space: pre-wrap; }
 .muted { color: var(--dim); }

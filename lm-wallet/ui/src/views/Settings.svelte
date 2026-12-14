@@ -374,7 +374,7 @@
       <button class="btn" disabled={!oldPw || newPw.length < 8 || newPw !== newPw2} onclick={changePw}>Change</button>
     </div>
     {#if protectedAddrs.length > 0}
-      <label style="margin-top:12px">protected addresses — Send never spends these</label>
+      <div class="group-label" style="margin-top:12px">protected addresses — Send never spends these</div>
       {#each protectedAddrs as a}
         <div class="row" style="align-items:center;gap:8px">
           <span class="addr" style="word-break:break-all">{a}</span>
@@ -389,7 +389,7 @@
       {/each}
     {/if}
     {#if contacts.length > 0}
-      <label style="margin-top:12px">contacts</label>
+      <div class="group-label" style="margin-top:12px">contacts</div>
       {#each contacts as c}
         <div class="row" style="align-items:center;gap:8px">
           {#if contactRename === c.address}
