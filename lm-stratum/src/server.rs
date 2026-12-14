@@ -1999,6 +1999,12 @@ impl<P: TemplateProvider + 'static> RunningServer<P> {
             while !shared.shutdown.load(Ordering::Relaxed) {
                 match listener.accept() {
                     Ok((stream, peer)) => {
+                        // Windows inherits the listener's non-blocking flag
+                        // on `accept`; the Noise handler below is blocking.
+                        if let Err(e) = stream.set_nonblocking(false) {
+                            eprintln!("pool(v2): accepted socket setup failed: {e}");
+                            continue;
+                        }
                         // Same caps as the V1 accept loop, against the SAME
                         // counters: V1 and V2 sockets draw on one budget,
                         // so a flood on one wire cannot bypass the other's
@@ -2095,6 +2101,14 @@ fn accept_loop<P: TemplateProvider + 'static>(
     while !accept_shared.shutdown.load(AtomicOrdering::Relaxed) {
         match listener.accept() {
             Ok((stream, peer)) => {
+                // Windows: `accept` on a non-blocking listener returns a
+                // non-blocking socket (POSIX does not inherit the flag),
+                // and the per-connection handler is blocking — without
+                // this, every read/write fails with WSAEWOULDBLOCK.
+                if let Err(e) = stream.set_nonblocking(false) {
+                    eprintln!("pool: accepted socket setup failed: {e}");
+                    continue;
+                }
                 // Caps: bounded threads per
                 // pool, bounded share per IP. Over-cap connections are
                 // dropped at accept — no thread, no TLS, no state.
@@ -2561,6 +2575,17 @@ mod auth_tests {
             match stream.read(&mut buf) {
                 Ok(0) => break, // clean EOF — the guard tripped
                 Ok(_) => continue,
+                // Windows reports the server's hang-up as WSAECONNABORTED
+                // / WSAECONNRESET rather than a clean EOF; either proves
+                // the guard tripped.
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                    ) =>
+                {
+                    break;
+                }
                 Err(e) => panic!("expected EOF after the line cap, got {e}"),
             }
         }

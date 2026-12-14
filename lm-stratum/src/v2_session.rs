@@ -248,20 +248,14 @@ pub fn authority_from_secret(secret: &[u8; 32]) -> Result<([u8; 32], [u8; 32]), 
     Ok((xonly.serialize(), kp.secret_bytes()))
 }
 
-/// 32 random bytes for an authority secret (`/dev/urandom`; a hashed
-/// time/pid fallback keeps non-unix builds working — testnet-grade only,
-/// and fatal on unix would be better).
+/// 32 random bytes for an authority secret from the OS CSPRNG
+/// (`getrandom`: `/dev/urandom`-class source on unix, `BCryptGenRandom`
+/// on Windows). A hashed time/pid fallback keeps targets without an OS
+/// source building — testnet-grade only.
 fn random_secret() -> [u8; 32] {
     let mut key = [0u8; 32];
-    #[cfg(unix)]
-    {
-        use std::io::Read as _;
-        if std::fs::File::open("/dev/urandom")
-            .and_then(|mut f| f.read_exact(&mut key))
-            .is_ok()
-        {
-            return key;
-        }
+    if getrandom::getrandom(&mut key).is_ok() {
+        return key;
     }
     use sha2::{Digest, Sha256};
     let nanos = std::time::SystemTime::now()
