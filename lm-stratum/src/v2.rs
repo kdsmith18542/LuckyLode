@@ -1,12 +1,12 @@
-//! Stratum V2 framing + core message codec (the "framing" milestone; V1
-//! remains the live wire — this module is the framed layer a later V2
-//! negotiation will use, tested standalone).
+//! Stratum V2 framing + core message codec. V1 stays the default wire;
+//! V2 sessions run the Noise NX handshake + AEAD in [`crate::v2_session`]
+//! over this framing (`v2_client`, the server's V2 listener).
 //!
 //! Spec: sv2-spec `03-Protocol-Overview.md` §3.2 (framing) / §3.6
 //! (common messages), `05-Mining-Protocol.md` §5.3 (mining messages).
 //! Message-type numbers and channel bits match the reference
-//! implementation (`common_messages_sv2` / `mining_sv2` constants), so a
-//! future interop test can diff against it directly.
+//! implementation (`common_messages_sv2` / `mining_sv2` constants), and
+//! the interop tests diff against it directly.
 //!
 //! Frame layout (6-byte header, all integers little-endian):
 //!
@@ -21,9 +21,9 @@
 //! messages; their payload starts with a `U32` channel_id (included in
 //! `msg_length`).
 //!
-//! **Not implemented here** (later milestones): Noise NX handshake and
-//! AEAD (the real V2 is always encrypted), TLV extension fields, and the
-//! job-declaration / template-distribution subprotocols. Unknown
+//! **Not implemented here**: TLV extension fields and the
+//! job-declaration / template-distribution subprotocols. Noise NX + AEAD
+//! live in `v2_session.rs`, not in this codec. Unknown
 //! extension types decode at the frame layer (the spec says to route or
 //! ignore them) — typed decoding only accepts core messages.
 

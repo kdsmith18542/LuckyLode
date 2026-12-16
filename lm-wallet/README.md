@@ -65,6 +65,26 @@ PATH=$(echo "$PATH" | tr ':' '\n' | grep -vE '/sbin$' | paste -sd:) \
 Verified click-to-run: the built AppImage launches standalone (bundles
 webkit/gtk; needs `libfuse2`).
 
+### Windows
+
+Requirements: Rust stable (MSVC toolchain), Visual Studio 2022 Build
+Tools (Desktop development with C++), Node 20+, and WebView2
+(preinstalled on Windows 11). `lm-miner` links `OpenCL.lib`, which the
+Windows SDK does not ship — generate the import library from the GPU
+driver's `%SystemRoot%\System32\OpenCL.dll` (`dumpbin /exports` →
+`lib /def:` → `OpenCL.lib`) and put its directory on `LIB` if the
+linker cannot find it.
+
+```powershell
+cd lm-wallet\ui; npm install; npm run build
+cd ..\src-tauri; cargo tauri build          # NSIS installer
+# or: cargo tauri build --no-bundle         # raw lucky-lode-wallet.exe
+```
+
+`tauri.windows.conf.json` selects the NSIS bundle target; the installer
+lands in `src-tauri\target\release\bundle\nsis\`. The node RPC password
+is stored in Windows Credential Manager.
+
 ## Defaults
 
 - Node connection is preset-based (Settings → Node): **Shared testnet
@@ -80,18 +100,20 @@ webkit/gtk; needs `libfuse2`).
   Advanced exposes the raw RPC URL/user/password and node location for
   custom setups — `http://`, `https://`, and URL path prefixes are all
   supported.
-- **Shared-node status:** `https://luckylode.cc/node/` currently returns
-  404 while the public RPC is closed. A wallet-less node on port 9272
-  will restore the read-only shared preset; until then use **Node on this
-  computer** or a custom RPC URL.
+- **Shared-node status:** the public testnet RPC at
+  `https://luckylode.cc/node/` is live (public `u`/`p` creds) and is
+  what the **Shared testnet node** preset talks to. The chain only
+  advances while miners are connected; use **Node on this computer** or
+  Advanced for a local/custom node.
 - Pool API: `https://luckylode.cc/pool`.
 - **Node requirement:** self-custody balances are read from the node's
   address index, so the node must run with `-addressindex=1` (the Lucky
   Lode fork defaults it on; an upstream/custom node may need it
   explicitly).
-- **RPC credential storage:** the password lives in the OS keyring when
-  the Secret Service backend is available. If the login keyring is locked,
-  the app may resolve an empty RPC credential; unlock the keyring before
+- **RPC credential storage:** the password lives in the native OS
+  keyring — Windows Credential Manager (`windows-native`) on Windows,
+  Secret Service on Linux. If a Linux login keyring is locked, the app
+  may resolve an empty RPC credential; unlock the keyring before
   starting the managed node. Do not rely on a plaintext fallback.
 - Luckynode identities are on-chain `ln-` names (doc 06 §6.7) — no local
   key files; registration and heartbeats are node transactions driven
@@ -111,4 +133,5 @@ end the session), luckynode registration + heartbeat service, Rewards
 (emission, next
 block draw, jackpot/pot/prize fund), Settings with dark/light themes,
 OS notifications, FAQ, and OS-keyring credential storage. Packaged: deb
-+ AppImage (click-to-run verified).
++ AppImage (Linux, click-to-run verified) and an NSIS installer
+(Windows).

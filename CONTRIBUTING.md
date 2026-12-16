@@ -41,9 +41,15 @@ cd ../src-tauri && cargo test && cargo tauri build --no-bundle
 ```
 
 Requirements: Node 20+, Rust, and the Tauri Linux dependencies
-(webkit2gtk, gtk3). **Never ship a binary from plain `cargo build`** —
-it loads the Vite dev URL instead of the embedded UI (see
-`lm-wallet/README.md`). Use `cargo tauri dev` for development.
+(webkit2gtk, gtk3). On Windows: Rust MSVC toolchain, Visual Studio
+Build Tools (C++ workload) and WebView2 (preinstalled on Windows 11);
+`cargo tauri build` produces an NSIS installer via
+`tauri.windows.conf.json`. Windows links `OpenCL.lib`, which the
+Windows SDK does not ship — generate it from the GPU driver's
+`OpenCL.dll` (see `lm-wallet/README.md`). **Never ship a binary from
+plain `cargo build`** — it loads the Vite dev URL instead of the
+embedded UI (see `lm-wallet/README.md`). Use `cargo tauri dev` for
+development.
 
 ### Node (consensus fork)
 
