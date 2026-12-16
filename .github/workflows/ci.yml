@@ -30,9 +30,9 @@ jobs:
       - name: Bench smoke (compile only, timing is device-matrix work)
         run: cargo bench -p lm-pow -- --test
       # The CPU-only path is a real, advertised build (boxes without
-      # libOpenCL; lm-mobile) — keep it compiling.
-      - name: CPU-only miner build (no OpenCL)
-        run: cargo check -p lm-miner --no-default-features
+      # libOpenCL; lm-mobile) — keep it compiling AND tested here.
+      - name: Miner CPU-only build + tests (no OpenCL)
+        run: cargo test -p lm-miner --no-default-features --locked
       - name: Mobile facade host tests
         run: cargo test -p lm-mobile --locked
 
@@ -96,6 +96,40 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           working-directory: lm-wallet/src-tauri
+
+  # Windows: the desktop wallet's other release target, and the platform
+  # where the portability bugs lived (accepted-socket blocking, OS keyring
+  # backend, tauri icon + installer target). Hosted runners have no OpenCL
+  # ICD, so the default-feature miner and the wallet's test binaries (they
+  # link lm-miner/opencl -> OpenCL) are check-only here; lm-miner's suite
+  # runs CPU-only, and the full wallet test run stays in `wallet` above.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: lm-wallet/ui/package-lock.json
+      - name: Workspace tests (everything except the OpenCL-linked miner)
+        run: cargo test --workspace --exclude lm-miner --locked
+      - name: Miner tests (CPU-only build, no OpenCL)
+        run: cargo test -p lm-miner --no-default-features --locked
+      - name: Clippy (consensus code must be lint-clean)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Formatting gate
+        run: cargo fmt --all -- --check
+      - name: Build wallet UI
+        working-directory: lm-wallet/ui
+        run: npm ci && npm run build
+      - name: Wallet backend check (Windows icon + capability generation)
+        working-directory: lm-wallet/src-tauri
+        run: |
+          cargo check --all-targets --locked
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo fmt -- --check
 
   # Kotlin app unit tests (the JNI .so is only needed at packaging time;
   # these tests cover the decision-packing contract on the JVM).
