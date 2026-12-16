@@ -285,7 +285,10 @@ fn make_backend(cfg: &GpuCfg, threads: usize) -> Result<Backend, String> {
 
 #[cfg(not(feature = "opencl"))]
 fn make_backend(cfg: &GpuCfg, threads: usize) -> Result<Backend, String> {
-    if cfg.sel != DeviceSel::Cpu {
+    // `auto` means "OpenCL when present, else CPU"; without the feature
+    // there is no OpenCL, so it resolves to CPU. Only an explicit
+    // `--device opencl` is the hard error.
+    if cfg.sel == DeviceSel::OpenCl {
         open_gpu(cfg, false)?;
     }
     Ok(Backend::Cpu { threads })
@@ -450,7 +453,9 @@ fn parse_mine(args: &[String]) -> Result<MineOpts, String> {
 
 fn run_bench(o: &BenchOpts) {
     #[cfg(not(feature = "opencl"))]
-    if o.gpu.sel != DeviceSel::Cpu {
+    if o.gpu.sel == DeviceSel::OpenCl {
+        // `auto` falls back to CPU, same as the OpenCL build and the
+        // --device help; only an explicit `opencl` request is an error.
         eprintln!("error: this build has no OpenCL support (built with --no-default-features)");
         std::process::exit(2);
     }
